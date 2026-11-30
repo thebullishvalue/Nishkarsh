@@ -10,6 +10,15 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 ---
 
 ## [Unreleased]
+
+---
+
+## [2.5.28] — 2026-11-30
+### Fixed
+- **A table's header sits on its panel's header band.** The table iframe began with 2px of top padding, a
+  guard from before the panel header drew its own rule; it showed the panel's surface as a white strip
+  between the grey header band and the grey column-header row of every table (plain on a phone: Vyāpti's
+  Daily Breadth). The padding is gone; the band's rule is the one line between them.
 ### Fixed (tests)
 - **Prefix invariance tolerates rounding, not repainting.** `test_prefix_invariance` compared a fit on 603 rows
   with the same fit on 643 bit for bit. On some GitHub runners one `ModelSpread` value (the members'
