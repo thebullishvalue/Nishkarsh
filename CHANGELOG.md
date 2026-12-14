@@ -13,6 +13,19 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.5.32] — 2026-12-14
+### Fixed
+- **The chosen file's size can be read.** Streamlit draws an uploaded file's size ("41.0B") in its own
+  `<small>`: 14px, off the scale, in the dark base's faded ink, which on Paper measured 1.04:1 against the
+  rail (Upload, under Data source). It now reads as the name's quieter half (mono at the smallest size in
+  tertiary ink: 4.91:1 on Paper, 6.21:1 on Slate), as Nivesa's Import Statement does since 3.9.1.
+- **The chosen file's name shows in the rail.** On a phone or tablet the rail is 200px, and the file's row was
+  a 37px file glyph, the name behind a 16px indent, and the delete button: the name and its size had 17px and
+  never showed. In the rail the glyph goes (the dropzone above already says file), so does the indent, and the
+  delete button is the same 8px-padded square in both apps: the name has 70px on a phone and 125px at desktop.
+
+---
+
 ## [2.5.31] — 2026-12-08
 ### Fixed
 - **A figure that rounds to zero reads as zero.** A table coloured a signed cell by its unrounded value:
