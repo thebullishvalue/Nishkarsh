@@ -13,6 +13,15 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.5.36] — 2026-12-15
+### Fixed
+- **The IC bars name their periods in months.** The per-year IC chart labelled a bar "2021-01" over
+  "→ 2021-12"; it now reads "Jan–Dec 2021" on one line, and a period that crosses a year "Mar 2021" over
+  "→ Feb 2022", in the axis and the hover alike. At phone width Plotly stands the labels on end, and a
+  two-line label then sat as two columns beside the next bar's; a year's single line stands clear.
+
+---
+
 ## [2.5.35] — 2026-12-15
 ### Fixed
 - **One input set across the family.** Each app styled only the inputs it used, and any other input fell to

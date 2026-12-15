@@ -1150,6 +1150,19 @@ def edge_summary_text(edge: dict | None, what: str) -> str:
             + (f"; {pos} of {nb} periods positive." if nb else "."))
 
 
+def _period_span(start, end, *, two_lines: bool = False) -> str:
+    """A graded period in month names: "Mar 2021 → Dec 2022"; within one year "Jan–Dec 2021"; as it came if not dates."""
+    try:
+        a, b = pd.Timestamp(start), pd.Timestamp(end)
+    except (TypeError, ValueError):
+        a = b = pd.NaT
+    if pd.isna(a) or pd.isna(b):
+        return f"{str(start)[:7]} → {str(end)[:7]}"
+    if a.year == b.year:
+        return f"{a:%b %Y}" if a.month == b.month else f"{a:%b}–{b:%b %Y}"
+    return f"{a:%b %Y}{'<br>' if two_lines else ' '}→ {b:%b %Y}"
+
+
 def render_edge_panel(edge: dict | None, key: str, *, what: str, show_chart: bool = True) -> None:
     """Edge cards (+ per-period bars) for one engine's lean.
 
@@ -1194,9 +1207,10 @@ def render_edge_panel(edge: dict | None, key: str, *, what: str, show_chart: boo
     if show_chart and blocks:
         import plotly.graph_objects as go
         fig = go.Figure(go.Bar(
-            # Two lines, not one: "2021-03 → 2021-12" is 17 characters per bar,
-            # and five of them overran each other across a phone-width axis.
-            x=[f"{str(b.get('start'))[:7]}<br>→ {str(b.get('end'))[:7]}" for b in blocks],
+            # A year's period is one line ("Jan–Dec 2021"): two lines turned on end at phone
+            # width sat beside the next bar's. A longer one takes two ("Mar 2021" over
+            # "→ Feb 2022"): 19 characters a bar overran each other across a phone-width axis.
+            x=[_period_span(b.get("start"), b.get("end"), two_lines=True) for b in blocks],
             y=[b.get("ic") for b in blocks],
             marker=dict(color=[chart_color("emerald") if (num(b.get("ic")) or 0) > 0
                                else chart_color("rose") for b in blocks]),

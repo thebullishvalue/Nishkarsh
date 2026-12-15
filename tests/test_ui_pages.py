@@ -28,7 +28,7 @@ import pandas as pd  # noqa: E402
 from convergence.nishkarsh import COMPONENTS, edge_contract  # noqa: E402
 from convergence.verdict import build_read_verdict  # noqa: E402
 from pipeline.shell import build_freshness, build_notices, build_quote, build_tape, redact  # noqa: E402
-from ui.components import BUY_SELL_RE, data_notes, edge_periods  # noqa: E402
+from ui.components import BUY_SELL_RE, _period_span, data_notes, edge_periods  # noqa: E402
 from ui.tabs.page_convergence import drivers_rows  # noqa: E402
 from ui.tabs.page_data import build_record  # noqa: E402
 from ui.tabs.page_overview import kpi_items  # noqa: E402
@@ -213,3 +213,12 @@ def test_data_record_joins_by_date_newest_first():
     assert np.isnan(r.loc[idx[0], "Overbought %"]) and r.loc[idx[4], "Overbought %"] == 50.0
     assert r.loc[idx[3], "Valid"] == "yes" and "Forecast" in r.columns and r.index.name == "Date"
     assert build_record({}).empty
+
+
+def test_an_edge_period_is_written_in_month_names():
+    """The IC bars name their periods as the family writes a month, not "2016-01 → 2017-10"."""
+    assert _period_span(pd.Timestamp("2016-01-04"), pd.Timestamp("2017-10-31")) == "Jan 2016 → Oct 2017"
+    assert _period_span("2021-01-04", "2021-12-31") == "Jan–Dec 2021"
+    assert _period_span("2021-03-01", "2021-03-31") == "Mar 2021"
+    assert _period_span("2021-03-01", "2022-02-28", two_lines=True) == "Mar 2021<br>→ Feb 2022"
+    assert _period_span("", None) == " → None"          # not dates: as they came, never an error
