@@ -13,7 +13,7 @@ Rules:
 
 # ─── Version / Product ───────────────────────────────────────────────────────
 
-VERSION = "2.5.34"
+VERSION = "2.5.35"
 PRODUCT_NAME = "NISHKARSH"
 COMPANY = "@thebullishvalue"
 
