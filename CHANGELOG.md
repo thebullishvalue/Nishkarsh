@@ -13,6 +13,13 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.6.1] — 2026-12-25
+### Changed
+- **A refresh keeps the chart window**, as it already kept the appearance. It used to come back at the
+  default. Start over still returns to six months.
+
+---
+
 ## [2.6.0] — 2026-12-25
 ### Changed
 - **Turning an iPad leaves no blank.** A row of figures that did not fit left the page empty beside it. It now

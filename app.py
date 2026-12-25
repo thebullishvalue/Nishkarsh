@@ -68,7 +68,7 @@ from ui.tabs.page_nirnay import render_nirnay_page  # noqa: E402
 from ui.tabs.page_overview import read_verdict, render_overview_page  # noqa: E402
 from ui.tabs.page_precedent import render_precedent_page  # noqa: E402
 from ui.tabs.page_system import render_system_page  # noqa: E402
-from ui.theme import inject_css, kept_appearance, progress_bar  # noqa: E402
+from ui.theme import inject_css, keep_view, kept_appearance, progress_bar  # noqa: E402
 
 SOURCES = ("Google Sheets", "Upload")
 INSTRUMENT = "NIFTY 50"
@@ -299,6 +299,7 @@ def main() -> None:
     # tables and iframes agree on one value for the whole run.
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
+    keep_view("nishkarsh_window", "tf_selected", (*TIMEFRAME_TRADING_DAYS, "ALL"), "6M")
     # The terminal's masthead, once per process; library and module logs join the run trace.
     from core.logger_config import console as _console, capture_library_output, route_logging
     capture_library_output()
