@@ -68,7 +68,7 @@ from ui.tabs.page_nirnay import render_nirnay_page  # noqa: E402
 from ui.tabs.page_overview import read_verdict, render_overview_page  # noqa: E402
 from ui.tabs.page_precedent import render_precedent_page  # noqa: E402
 from ui.tabs.page_system import render_system_page  # noqa: E402
-from ui.theme import inject_css, progress_bar  # noqa: E402
+from ui.theme import inject_css, kept_appearance, progress_bar  # noqa: E402
 
 SOURCES = ("Google Sheets", "Upload")
 INSTRUMENT = "NIFTY 50"
@@ -144,7 +144,7 @@ APPEARANCES = ("Paper", "Slate")
 def theme_choice() -> str:
     """The appearance the user last chose, always one of ``APPEARANCES``."""
     choice = st.session_state.get(_THEME_CHOICE)
-    return choice if choice in APPEARANCES else APPEARANCES[0]
+    return choice if choice in APPEARANCES else kept_appearance(APPEARANCES)
 
 
 def _render_appearance_control() -> None:

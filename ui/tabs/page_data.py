@@ -124,18 +124,22 @@ def render_data_page() -> None:
     n = len(view)
     # HTML tables render every row into the DOM, so the screen is capped — on the NEWEST rows
     # (the view is newest-first, so that is its head; Tattva 2.8.0's tail kept the oldest).
+    target = _d(ss.get("run_config")).get("target") or "nifty50"
+    safe = "".join(ch for ch in str(target) if ch.isalnum() or ch in "_-")
+
+    def _download() -> None:
+        st.download_button(
+            "Download the record (CSV)", record.reset_index().to_csv(index=False).encode("utf-8"),
+            f"nishkarsh_{safe}_{datetime.now().strftime('%Y%m%d')}.csv", "text/csv",
+        )
+
     render_table_panel(
         view.head(CAP), "data-record", index_label="Date",
         units=f"{n:,} sessions × {len(view.columns)} series",
         max_height=560, window=True,
-        footer=(f"Showing the newest {CAP:,} of {n:,} — the export has all of them." if n > CAP else ""),
+        footer=((f"Showing the newest {CAP:,} of {n:,}. " if n > CAP else "")
+                + f"The download is the full history: {len(record):,} sessions, Aarambh, Nirnay and Convergence "
+                  "joined on date at full precision."),
+        actions=_download,
         sign_color_cols=SIGN_COLS, col_labels=COL_LABELS,
     )
-    target = _d(ss.get("run_config")).get("target") or "nifty50"
-    safe = "".join(ch for ch in str(target) if ch.isalnum() or ch in "_-")
-    st.download_button(
-        "Download the record (CSV)", record.reset_index().to_csv(index=False).encode("utf-8"),
-        f"nishkarsh_{safe}_{datetime.now().strftime('%Y%m%d')}.csv", "text/csv",
-    )
-    render_note(f"Full history · {len(record):,} sessions · Aarambh, Nirnay and Convergence joined on date "
-                "at full precision.")
