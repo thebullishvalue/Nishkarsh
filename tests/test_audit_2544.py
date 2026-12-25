@@ -212,7 +212,7 @@ def test_freshness_is_read_against_now():
     notes = build_notices(warnings=["Predictors not in the sheet (ignored): X"], synthetic=False, forward_mode=True, nko=None, freshness=f)
     assert f["label"] == "CURRENT"
     f2, n2 = refresh_freshness(f, notes, "2026-12-29")
-    assert f2["behind"] == 4 and n2[0]["title"] == "Latest data unavailable" and len(n2) == 2
+    assert f2["behind"] == 3 and n2[0]["title"] == "Latest data unavailable" and len(n2) == 2
     assert refresh_freshness(f2, n2, "2026-12-29") == (f2, n2)
 
 

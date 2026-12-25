@@ -48,6 +48,7 @@ from data.circuit_breaker import (
     sheets_circuit,
     yfinance_circuit,
 )
+from data.holidays import SESSION_FINAL_IST
 from data.sources import FetchResult
 
 log = logging.getLogger(__name__)
@@ -127,7 +128,6 @@ def _fresh(cache: _cache.Cache, *key) -> _cache.CacheEntry | None:
 # Yahoo serves today's bar while NSE is still trading: its "close" is the last trade and its
 # volume a part of the day. This is an end-of-day system, so the bar waits for the close (15:30
 # IST) plus the closing session and the feed's delay.
-_SESSION_FINAL_IST = pd.Timedelta(hours=16)
 
 
 def _now_ist() -> pd.Timestamp:
@@ -138,7 +138,7 @@ def _drop_open_session(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFram
     """``frames`` without today's bar while today's NSE session is not final (NSE symbols only)."""
     now = _now_ist()
     today = now.normalize()
-    if now - today >= _SESSION_FINAL_IST:
+    if now - today >= SESSION_FINAL_IST:
         return frames
     out = {}
     for sym, df in frames.items():

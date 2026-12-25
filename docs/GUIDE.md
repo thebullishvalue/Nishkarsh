@@ -13,7 +13,7 @@ into a drop-down: caveats sit in the notice rail under the command bar, explanat
 descriptions and card tooltips.
 
 **The shell, on every page:** a tape of the Nifty 50 constituents → the command bar (instrument,
-level and change; the read; window; horizon; as-of; freshness chip CURRENT / nD BEHIND / STALE) →
+level and change; the read; window; horizon; as-of; freshness chip CURRENT / nD BEHIND / STALE, in NSE sessions that are over) →
 the notice rail (data notes, levels-mode caveats, single-system days) → the page.
 **The rail** holds controls only: Instrument (the Data source select, Google Sheets or an uploaded
 file, and Run Analysis) → Session (Refresh data, Start over) → Appearance, pinned to the rail's

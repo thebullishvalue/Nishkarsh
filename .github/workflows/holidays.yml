@@ -1,0 +1,42 @@
+name: NSE holidays
+
+# Keeps data/nse_holidays.csv current from NSE's archive. It commits only when the list changes:
+# once a year for the new circular, and when a holiday is declared or moved at short notice.
+on:
+  schedule:
+    - cron: "41 14 * * 1-5"       # 20:11 IST, after NSE publishes the day's files
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: holidays
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pandas requests pyarrow pypdf
+      - name: Read NSE's files and circular
+        id: update
+        run: python scripts/update_holidays.py
+        continue-on-error: true
+      - name: Commit a changed list
+        run: |
+          git config user.name "nishkarsh-bot"
+          git config user.email "nishkarsh-bot@users.noreply.github.com"
+          git add data/nse_holidays.csv
+          git diff --cached --quiet && exit 0
+          git commit -m "data: NSE holidays as of $(date +%F)"
+          git pull --rebase
+          git push
+      - name: Report an unread source
+        if: steps.update.outcome == 'failure'
+        run: exit 1

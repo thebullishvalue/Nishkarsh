@@ -18,12 +18,12 @@ Pure functions of the run's frames; nothing here estimates anything.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date
 
-import numpy as np
 import pandas as pd
 
 import core.config as C
+from data.holidays import last_closed_day, sessions_between
 
 __all__ = ["build_tape", "build_quote", "build_freshness", "build_notices", "refresh_freshness", "redact", "SOURCE_NAMES"]
 
@@ -99,15 +99,12 @@ def build_quote(levels: pd.Series | None, name: str = "NIFTY 50") -> dict:
 
 
 def _today(today) -> date:
-    if today is not None:
-        return pd.Timestamp(today).date()
-    # The EARLIER of UTC and machine-local: a UTC-hosted deploy rolls past midnight ahead of
-    # IST, and taking the earlier date means a time-zone skew can never overstate staleness.
-    return min(datetime.now(timezone.utc).date(), datetime.now().date())
+    """An explicit ``today`` counts whole; by the clock, a day counts once its session is over."""
+    return last_closed_day() if today is None else pd.Timestamp(today).date()
 
 
 def build_freshness(as_of, today=None, stale_days: int | None = None) -> dict:
-    """Trading days (NSE, Mon–Fri) after ``as_of`` up to and including today: 0 → CURRENT
+    """NSE sessions after ``as_of`` that are over (weekends and holidays are none): 0 → CURRENT
     ("current", not "live" — this is end-of-day data), 1..stale−1 → "nD BEHIND",
     ≥ stale → STALE. Friday data read on a Sunday is current."""
     stale = int(C.STALENESS_DAYS if stale_days is None else stale_days)
@@ -118,7 +115,7 @@ def build_freshness(as_of, today=None, stale_days: int | None = None) -> dict:
         a = None
     if a is None:
         return {"as_of": None, "today": str(t), "behind": None, "label": "", "tone": "neutral"}
-    behind = int(np.busday_count(np.datetime64(a) + 1, np.datetime64(t) + 1)) if t > a else 0
+    behind = sessions_between(a, t)
     if behind >= stale:
         label, tone = "STALE", "danger"
     elif behind >= 1:
@@ -144,7 +141,7 @@ def freshness_notice(freshness: dict | None) -> dict | None:
                         "not today. Use Refresh data in the rail once the source updates."}
     return {"kind": "info", "title": _FRESH_TITLES[1],
             "body": f"Readings are as of {ds} ({b} trading day{'s' if b > 1 else ''} behind — "
-                    "today's bar may not be published yet)."}
+                    "the newest session may not be published yet)."}
 
 
 def refresh_freshness(freshness: dict, notices: list, today=None) -> tuple[dict, list]:
@@ -216,7 +213,7 @@ def build_notices(*, warnings, synthetic: bool, forward_mode: bool, nko: dict | 
         out.append(fresh)
     for w in warnings or []:
         w = str(w).strip()
-        # The synthetic banner has its own row above; "Stale sheet" is a calendar-day reading
+        # The synthetic banner has its own row above; "Stale sheet" is the sheet's own reading
         # of the same fact the ONE freshness reading states in trading days.
         if not w or w.upper().startswith("SYNTHETIC") or w.lower().startswith("stale sheet"):
             continue

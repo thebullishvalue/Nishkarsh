@@ -25,6 +25,7 @@ import pandas as pd
 
 import core.config as C
 from core.logger_config import console as _default_console
+from data.holidays import last_closed_day, sessions_between
 from data.sources import FetchResult
 from pipeline.config import PipelineConfig
 from pipeline.inputs import PreparedInputs, prepare_sheet
@@ -254,9 +255,9 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
         "Intelligence (κ)": "ON" if cfg.kappa_enabled else "OFF (κ ≡ 1, pure Aarambh)",
         "Fingerprint": cfg.fingerprint()[:12]})
     sheet_last = pd.Timestamp(prepared.sheet_span[1])
-    age = int((today_ts - sheet_last.normalize()).days)
-    if age > int(C.STALENESS_DAYS):
-        warnings.append(f"Stale sheet: last row {sheet_last.date()} is {age} days old.")
+    age = sessions_between(sheet_last, last_closed_day() if today is None else today_ts)
+    if age >= int(C.STALENESS_DAYS):
+        warnings.append(f"Stale sheet: last row {sheet_last.date()} is {age} trading days old.")
 
     # ── 1. data acquisition ──────────────────────────────────────────────────
     t = time.perf_counter()

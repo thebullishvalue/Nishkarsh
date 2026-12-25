@@ -134,7 +134,7 @@ def test_pages_hide_links():
 
 def test_notices_hide_links_and_name_the_facts():
     nko = {"value": 30.0, "two_system": False, "as_of": "2026-11-06"}
-    fr = build_freshness("2026-11-06", "2026-11-11")                  # Fri → Wed: 3 trading days
+    fr = build_freshness("2026-11-06", "2026-11-12")                  # Fri → Thu, less the 10 Nov holiday: 3 sessions
     assert fr["behind"] == 3 and fr["label"] == "STALE" and fr["tone"] == "danger"
     assert build_freshness("2026-11-06", "2026-11-08")["label"] == "CURRENT"     # Friday read on Sunday
     assert build_freshness("2026-11-06", "2026-11-09")["label"] == "1D BEHIND"

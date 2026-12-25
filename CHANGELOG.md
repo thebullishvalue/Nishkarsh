@@ -13,6 +13,19 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.5.45] — 2026-12-25
+### Fixed
+- **The freshness chip knows NSE's holidays.** On Christmas it said "1D behind" with Thursday's close in hand. It
+  now counts NSE sessions, from the exchange's own list (2019–2027), so a holiday is not a missed day.
+- **A session counts once it is over.** Every trading day read "1D behind" from midnight, before there was a bar to
+  have. Today now counts from 16:00 IST, when its bar is used. The stale-sheet warning counts sessions too, so a
+  long weekend no longer sets it off.
+### Added
+- **The holiday list keeps itself current**, as Vaaydo's does. A job on trading evenings reads NSE's circular for the
+  coming year, and checks recent days against NSE's files for a holiday declared or moved at short notice.
+
+---
+
 ## [2.5.44] — 2026-12-25
 A full audit: maths, data, look-ahead, security, tests, docs and interface.
 ### Fixed
