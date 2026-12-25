@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — data fetchers: Google Sheets (requests) + yfinance (OHLCV, macro, index).
+Nishkarsh — data fetchers: Google Sheets (requests) + yfinance (OHLCV, macro, index).
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
 Every external call goes through:
@@ -42,6 +42,7 @@ import requests
 from core.config import GLOBAL_MACRO_MAP, MACRO_SYMBOLS_YF
 from data import cache as _cache
 from data.circuit_breaker import (
+    CircuitBreakerError,
     FetchRejected,
     RetryWithBackoff,
     sheets_circuit,
@@ -105,7 +106,7 @@ def _strip_tz(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _effective_force(force: bool) -> bool:
-    return bool(force) or _cache.force_window_active()
+    return bool(force)
 
 
 def _fresh(cache: _cache.Cache, *key) -> _cache.CacheEntry | None:
@@ -122,6 +123,31 @@ def _fresh(cache: _cache.Cache, *key) -> _cache.CacheEntry | None:
 
 
 # ─── Constituent / index OHLCV (yfinance) ───────────────────────────────────
+
+# Yahoo serves today's bar while NSE is still trading: its "close" is the last trade and its
+# volume a part of the day. This is an end-of-day system, so the bar waits for the close (15:30
+# IST) plus the closing session and the feed's delay.
+_SESSION_FINAL_IST = pd.Timedelta(hours=16)
+
+
+def _now_ist() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)
+
+
+def _drop_open_session(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """``frames`` without today's bar while today's NSE session is not final (NSE symbols only)."""
+    now = _now_ist()
+    today = now.normalize()
+    if now - today >= _SESSION_FINAL_IST:
+        return frames
+    out = {}
+    for sym, df in frames.items():
+        if sym.endswith((".NS", ".BO")) or sym.startswith(("^NSE", "^BSE", "^CNX")):
+            df = df[df.index < today]
+        if len(df):
+            out[sym] = df
+    return out
+
 
 @RetryWithBackoff(max_retries=2, initial_delay=1.5, backoff_factor=2.0)
 def _yfinance_batch_download(symbols_tuple: tuple[str, ...], start_yf: str, end_yf: str) -> pd.DataFrame:
@@ -199,7 +225,7 @@ def fetch_ohlcv(symbols, start, end, *, force: bool = False) -> FetchResult:
     err: Exception | None = None
     try:
         raw = yfinance_circuit.call(_yfinance_batch_download, tuple(syms), start_yf, end_yf)
-        live = _parse_ohlcv_batch(raw, syms)
+        live = _drop_open_session(_parse_ohlcv_batch(raw, syms))
     except Exception as ex:  # noqa: BLE001 — degrade to snapshot
         err = ex
         log.warning("yfinance OHLCV batch failed (%s): %s", type(ex).__name__, ex)
@@ -409,17 +435,28 @@ def sheet_csv_url(url: str) -> str:
     return f"https://docs.google.com/spreadsheets/d/{m.group(1)}/export?format=csv&gid={gid}"
 
 
-@RetryWithBackoff(max_retries=2, initial_delay=1.0, backoff_factor=2.0,
-                  exceptions=(requests.RequestException, OSError))
+class SheetUnavailable(OSError):
+    """A transient sheet failure, worded without the address (``requests`` quotes the whole URL,
+    and the sheet's id is a secret that must not reach a note, the page or the log)."""
+
+
+@RetryWithBackoff(max_retries=2, initial_delay=1.0, backoff_factor=2.0, exceptions=(OSError,))
 def _sheets_download(url: str) -> pd.DataFrame:
     """Fetch the sheet as CSV with a timeout and a content check. Transient errors retry;
     client errors / HTML pages raise ``FetchRejected`` (no retry, no circuit trip)."""
     csv_url = sheet_csv_url(url)
-    resp = requests.get(csv_url, headers=_HEADERS, timeout=SHEET_TIMEOUT, allow_redirects=True)
+    try:
+        resp = requests.get(csv_url, headers=_HEADERS, timeout=SHEET_TIMEOUT, allow_redirects=True)
+    except requests.RequestException as ex:
+        why = ("timed out" if isinstance(ex, requests.Timeout) else
+               "could not be reached" if isinstance(ex, requests.ConnectionError) else
+               f"request failed ({type(ex).__name__})")
+        raise SheetUnavailable(f"Google Sheets {why}") from None
     if 400 <= resp.status_code < 500 and resp.status_code != 429:
         raise FetchRejected(f"Google Sheets answered HTTP {resp.status_code} — is the sheet shared "
                             "('Anyone with the link') or published to the web?")
-    resp.raise_for_status()
+    if resp.status_code >= 400:
+        raise SheetUnavailable(f"Google Sheets answered HTTP {resp.status_code}")
     ctype = resp.headers.get("Content-Type", "").lower()
     text = resp.content.decode("utf-8-sig", errors="replace")
     if "html" in ctype or text.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
@@ -452,7 +489,8 @@ def fetch_sheet(url: str, *, force: bool = False) -> FetchResult:
         cache.put(url, value=df, meta={"rows": int(len(df))})
         return FetchResult(df, "live", None, [], f"{len(df)} rows")
     except Exception as ex:  # noqa: BLE001
-        reason = f"{type(ex).__name__}: {ex}"
+        # Only this module's own wording is quoted; anything else is named by its type.
+        reason = str(ex) if isinstance(ex, (FetchRejected, SheetUnavailable, CircuitBreakerError)) else type(ex).__name__
         stale = cache.get_entry(url)
         if stale is not None and stale.value is not None:
             note = (f"live fetch failed ({reason}); serving last-good snapshot "

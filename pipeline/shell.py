@@ -25,11 +25,11 @@ import pandas as pd
 
 import core.config as C
 
-__all__ = ["build_tape", "build_quote", "build_freshness", "build_notices", "redact", "SOURCE_NAMES"]
+__all__ = ["build_tape", "build_quote", "build_freshness", "build_notices", "refresh_freshness", "redact", "SOURCE_NAMES"]
 
 SOURCE_NAMES = {"sheet": "Your sheet", "constituents": "Constituents", "ohlcv": "Stock prices",
                 "index": "Index", "macro": "Market macro"}
-_URL = re.compile(r"(https?://|docs\.google\.com/)\S+", re.I)
+_URL = re.compile(r"(https?://|docs\.google\.com/|/?spreadsheets/)\S+", re.I)
 
 
 def redact(text) -> str:
@@ -128,6 +128,37 @@ def build_freshness(as_of, today=None, stale_days: int | None = None) -> dict:
     return {"as_of": str(a), "today": str(t), "behind": behind, "label": label, "tone": tone}
 
 
+_FRESH_TITLES = ("Latest data unavailable", "Data freshness")
+
+
+def freshness_notice(freshness: dict | None) -> dict | None:
+    """The one row that says how far behind the newest session is (None when current)."""
+    f = freshness or {}
+    if not (f.get("behind") and f.get("as_of")):
+        return None
+    ds = pd.Timestamp(f["as_of"]).strftime("%d %b %Y")
+    b = int(f["behind"])
+    if f.get("label") == "STALE":
+        return {"kind": "warning", "title": _FRESH_TITLES[0],
+                "body": f"Newest data is {ds} — {b} trading days behind. Every reading reflects {ds}, "
+                        "not today. Use Refresh data in the rail once the source updates."}
+    return {"kind": "info", "title": _FRESH_TITLES[1],
+            "body": f"Readings are as of {ds} ({b} trading day{'s' if b > 1 else ''} behind — "
+                    "today's bar may not be published yet)."}
+
+
+def refresh_freshness(freshness: dict, notices: list, today=None) -> tuple[dict, list]:
+    """Freshness is a fact about NOW, a run's report is not: a tab left open overnight kept
+    yesterday's CURRENT. Re-read against today; the freshness notice follows."""
+    f = freshness if isinstance(freshness, dict) else {}
+    if not f.get("as_of") or f.get("today") == str(_today(today)):
+        return f, list(notices or [])
+    new = build_freshness(f["as_of"], today)
+    row = freshness_notice(new)
+    rest = [n for n in notices or [] if n.get("title") not in _FRESH_TITLES]
+    return new, ([row] if row else []) + rest
+
+
 def _note_title(w: str) -> tuple[str, str]:
     """(kind, title) for one run warning."""
     m = re.match(r"^(\w+): (provenance (\w+)|(\d+) missing)", w)
@@ -146,6 +177,10 @@ def _note_title(w: str) -> tuple[str, str]:
         return "info", "Predictors"
     if lw.startswith("stale sheet"):
         return "warning", "Sheet is stale"
+    if lw.startswith("future rows") or lw.startswith("unfinished rows"):
+        return "info", "Sheet rows skipped"
+    if lw.startswith("unreadable cells"):
+        return "warning", "Unreadable cells"
     if lw.startswith("nirnay"):
         return "warning", "Nirnay coverage"
     if lw.startswith("label timestamp"):
@@ -176,18 +211,9 @@ def build_notices(*, warnings, synthetic: bool, forward_mode: bool, nko: dict | 
         out.append({"kind": "warning", "title": "Top-down only",
                     "body": f"Top-down only — Nirnay has no stock data for {ds}. The read is Aarambh's alone, "
                             "and such dates are left out of its measurement."})
-    f = freshness or {}
-    if f.get("behind") and f.get("as_of"):
-        ds = pd.Timestamp(f["as_of"]).strftime("%d %b %Y")
-        b = int(f["behind"])
-        if f.get("label") == "STALE":
-            out.append({"kind": "warning", "title": "Latest data unavailable",
-                        "body": f"Newest data is {ds} — {b} trading days behind. Every reading reflects {ds}, "
-                                "not today. Use Refresh data in the rail once the source updates."})
-        else:
-            out.append({"kind": "info", "title": "Data freshness",
-                        "body": f"Readings are as of {ds} ({b} trading day{'s' if b > 1 else ''} behind — "
-                                "today's bar may not be published yet)."})
+    fresh = freshness_notice(freshness)
+    if fresh:
+        out.append(fresh)
     for w in warnings or []:
         w = str(w).strip()
         # The synthetic banner has its own row above; "Stale sheet" is a calendar-day reading

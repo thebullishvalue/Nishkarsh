@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — Nifty 50 constituent list: niftyindices.com → Wikipedia → stale → fallback.
+Nishkarsh — Nifty 50 constituent list: niftyindices.com → Wikipedia → stale → fallback.
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
 No Streamlit import (audit A5-21): caching is the pickle-free ``data.cache.constituents_cache``
@@ -108,7 +108,7 @@ def fetch_constituents(*, force: bool = False) -> FetchResult:
     """Nifty 50 constituents as a :class:`FetchResult` (value = list of ``SYM.NS``)."""
     cache = _cache.constituents_cache
     key = ("NIFTY 50",)
-    if not (force or _cache.force_window_active()):
+    if not force:
         e = cache.get_entry(*key)
         if e is not None and e.age_seconds < cache.ttl:
             return FetchResult(list(e.value), "cache", e.meta.get("as_of"), [],

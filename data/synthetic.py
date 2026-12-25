@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — deterministic synthetic data for offline runs, tests and power studies.
+Nishkarsh — deterministic synthetic data for offline runs, tests and power studies.
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
     synthetic_sheet(seed, n_rows=4000, start="2010-01-01", planted_ic=0.0) -> DataFrame

@@ -266,9 +266,11 @@ def render_precedent_page() -> None:
 
     if not analogs or not summary:
         render_empty_state(
-            "Not enough history for a base rate",
-            "Past matches need dates when both systems ran and whose longest outcome is already known; this run "
-            "has too few of them (or no Nirnay stock data), so there is nothing to compare today against.",
+            "No like-for-like past today" if v.get("two_system") is False else "Not enough history for a base rate",
+            "Past matches need a read built from both systems today, and past dates when both ran and whose "
+            "longest outcome is already known. " + (
+                "Today's read is top-down only, so it has no like-for-like past." if v.get("two_system") is False
+                else "This run has too few of them."),
             eyebrow="Precedent")
         return
 

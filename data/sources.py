@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — the data-source boundary the pipeline codes against (contract C-DATA).
+Nishkarsh — the data-source boundary the pipeline codes against (contract C-DATA).
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
     FetchResult(value, provenance, as_of, missing, note)

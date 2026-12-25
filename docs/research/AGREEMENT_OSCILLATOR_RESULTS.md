@@ -1,5 +1,8 @@
 # Agreement Oscillator — results (2026-11-09)
 
+> **2.5.44 note.** These bhavcopy prices were not split-adjusted as stated (see the note at the top of
+> [`EDGE_LEDGER.md`](../EDGE_LEDGER.md)). The numbers are kept as recorded.
+
 Pre-registration: [`AGREEMENT_OSCILLATOR_PREREG.md`](AGREEMENT_OSCILLATOR_PREREG.md)
 (committed before the run). Evidence: `docs/evidence/2026-11-09_*.json`.
 

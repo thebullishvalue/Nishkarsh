@@ -142,8 +142,10 @@ from the report. See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) for the Python AP
   read-outs may be invalid (a one-day mis-stamp can fabricate an edge).
 - **Official fallback — NSE archives** (`data/nse_archive.py`): when Yahoo Finance is
   throttled, constituents and their daily OHLCV come from NSE's public bhavcopies
-  (no API key; ISIN-linked across symbol renames; splits/bonuses back-adjusted with
-  NSE's own adjusted previous close; cached per day). If ^NSEI is unavailable the
+  (no API key; ISIN-linked across symbol renames and ISIN changes; splits and bonuses
+  back-adjusted with the ratios NSE announces in its daily corporate-action file, because
+  the bhavcopy's previous close is not adjusted; weekend sessions included; cached per day;
+  days that could not be read are named). If ^NSEI is unavailable the
   return label is the sheet's own NIFTY column.
 - **Macro universe**: 83 yfinance tickers (65 global bond ETFs / yield indices + 18
   commodity / FX). Supplementary: the pipeline runs without them.
@@ -230,4 +232,4 @@ non-optimisations: [`docs/PERFORMANCE.md`](PERFORMANCE.md).
 
 ---
 
-© 2026 Nishkarsh · [@thebullishvalue](https://twitter.com/thebullishvalue) · v2.3.0
+© 2026 Nishkarsh · [@thebullishvalue](https://twitter.com/thebullishvalue)

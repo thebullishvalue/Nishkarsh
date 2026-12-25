@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 from scipy import stats as _sstats
+from scipy.stats import norm as _sstats_norm
 
 from analytics.backtest import backtest
 from analytics.causal_stats import (
@@ -343,7 +344,6 @@ def divergence_events(frame: pd.DataFrame, tau: float = CONV2_TAU, extreme: floa
 # Edge evidence
 # ════════════════════════════════════════════════════════════════════════════
 
-from scipy.stats import norm as _sstats_norm
 _sstats_norm_ppf = _sstats_norm.ppf
 
 

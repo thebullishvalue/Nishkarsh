@@ -13,6 +13,40 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.5.44] — 2026-12-25
+A full audit: maths, data, look-ahead, security, tests, docs and interface.
+### Fixed
+- **The NSE fallback adjusts splits and bonuses.** It took the bhavcopy's previous close for an adjusted one, and
+  it is not: Reliance's 1:1 bonus read as −49.8% in a day and BEL's 2:1 as −66.9%. A change of ISIN on a split
+  also cut the history (Kotak Bank kept 232 of 1,980 days). Ratios now come from NSE's own daily corporate-action file,
+  and histories run through ISIN changes. Against Yahoo over 2019–2026, daily returns more than 2% apart fall from
+  148 to 46. Yahoo stays the first source, so only runs on the fallback were affected.
+- **Weekend sessions are read** (Budget days, Muhurat and special trading): ten since 2019 were skipped.
+- **A network fault is no longer remembered as a market holiday.** One failed request lost that day for good; unread days
+  are now retried and named.
+- **Rows prepared ahead are not readings.** Future or half-filled rows at the foot of the sheet were filled forward
+  and became today's read. They are skipped, with a notice.
+- **Numbers as sheets print them** ("24,500.10", "1,23,456", "₹ 512", "1.25%", "(3.2)") are read; such a column
+  used to disappear without a word. Cells that are not numbers are counted in a notice.
+- **Everything beside the read is on the read's date.** When stock data lagged, the Overview showed older breadth and
+  agreement as current, and Precedent matched an older day as today. Breadth now carries its date, agreement and
+  Precedent say there is nothing for that date, and the top bar's index level is the read's.
+- **Today's bar waits for the close.** During NSE hours Yahoo's unfinished bar entered the read and the cache; it is
+  now left out until 16:00 IST.
+- **A page left open overnight** updates its freshness chip and notice.
+- **A run that fails says so on the page** instead of showing an error trace, and a fault inside a source is no
+  longer mistaken for a missing argument.
+- **Excel upload works on a clean install** (`openpyxl` was not in the requirements).
+- The Eurozone government bond ETF reads its Amsterdam line; the London one was delisted.
+### Security
+- **A failed sheet download no longer reveals the sheet's address.** Its id could appear in a notice, on the page and in
+  the server log.
+### Docs
+- The Edge Ledger records that the bhavcopy measurements used unadjusted splits, with a re-measurement on a stand-in
+  sheet: no status changes, and the read stays unproven. Stale claims about polarity, versions and test counts are corrected.
+
+---
+
 ## [2.5.43] — 2026-12-25
 ### Fixed
 - **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record

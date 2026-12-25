@@ -1,0 +1,215 @@
+{
+ "measured": "2026-12-25",
+ "what": "The same pipeline on three price sources for the 50 constituents, 2019-01-01 to 2026-12-24, h = 10.",
+ "sheet": "STAND-IN, not the owner's: NSE index file, target Nifty 50 P/E, predictors P/B and dividend yield, 2012-01-01 to 2026-12-24",
+ "label": "^NSEI (Yahoo)",
+ "macro": "82 of 83 Yahoo tickers",
+ "prices": {
+  "old": "NSE bhavcopies as adjusted until 2.5.43",
+  "new": "NSE bhavcopies as adjusted from 2.5.44",
+  "yahoo": "Yahoo split-adjusted OHLCV"
+ },
+ "daily_returns_over_2pct_from_yahoo": {
+  "old": {
+   "stock_days": 86362,
+   "mismatches": 148
+  },
+  "new": {
+   "stock_days": 96365,
+   "mismatches": 46
+  }
+ },
+ "format": "read, pillars, osc: [IC, windows, one-sided p]; lift: [lift, one-sided p, confirm windows, contradict windows]",
+ "runs": [
+  {
+   "run": "new/trend",
+   "read": [
+    -0.143,
+    83,
+    0.895
+   ],
+   "status": "UNPROVEN",
+   "pillars": {
+    "top_down": [
+     -0.12,
+     83,
+     0.852
+    ],
+    "bottom_up": [
+     -0.059,
+     83,
+     0.695
+    ],
+    "agreement": [
+     -0.13,
+     83,
+     0.872
+    ]
+   },
+   "osc": [
+    -0.076,
+    108,
+    0.777
+   ],
+   "lift": [
+    0.10420549388218135,
+    0.3221718707807798,
+    42,
+    43
+   ],
+   "value": -24.075597723312217
+  },
+  {
+   "run": "new/contrarian",
+   "read": [
+    -0.012,
+    83,
+    0.542
+   ],
+   "status": "UNPROVEN",
+   "pillars": {
+    "top_down": [
+     -0.12,
+     83,
+     0.852
+    ],
+    "bottom_up": [
+     0.059,
+     83,
+     0.305
+    ],
+    "agreement": [
+     0.002,
+     83,
+     0.494
+    ]
+   },
+   "osc": [
+    0.035,
+    108,
+    0.365
+   ],
+   "lift": [
+    -0.10420549388218135,
+    0.6778281292192202,
+    43,
+    42
+   ],
+   "value": 37.595776706637515
+  },
+  {
+   "run": "old/trend",
+   "read": [
+    -0.139,
+    83,
+    0.887
+   ],
+   "status": "UNPROVEN",
+   "pillars": {
+    "top_down": [
+     -0.12,
+     83,
+     0.852
+    ],
+    "bottom_up": [
+     -0.051,
+     83,
+     0.67
+    ],
+    "agreement": [
+     -0.143,
+     83,
+     0.895
+    ]
+   },
+   "osc": [
+    -0.078,
+    108,
+    0.782
+   ],
+   "lift": [
+    0.13680193884391278,
+    0.2681639374884508,
+    42,
+    44
+   ],
+   "value": -21.26942380297583
+  },
+  {
+   "run": "old/contrarian",
+   "read": [
+    -0.015,
+    83,
+    0.553
+   ],
+   "status": "UNPROVEN",
+   "pillars": {
+    "top_down": [
+     -0.12,
+     83,
+     0.852
+    ],
+    "bottom_up": [
+     0.051,
+     83,
+     0.33
+    ],
+    "agreement": [
+     -0.002,
+     83,
+     0.508
+    ]
+   },
+   "osc": [
+    0.027,
+    108,
+    0.395
+   ],
+   "lift": [
+    -0.13680193884391278,
+    0.7318360625115492,
+    44,
+    42
+   ],
+   "value": 35.262252723551256
+  },
+  {
+   "run": "yahoo/trend",
+   "read": [
+    -0.132,
+    83,
+    0.875
+   ],
+   "status": "UNPROVEN",
+   "pillars": {
+    "top_down": [
+     -0.12,
+     83,
+     0.852
+    ],
+    "bottom_up": [
+     -0.053,
+     83,
+     0.678
+    ],
+    "agreement": [
+     -0.122,
+     83,
+     0.857
+    ]
+   },
+   "osc": [
+    -0.073,
+    108,
+    0.767
+   ],
+   "lift": [
+    0.12235981073190376,
+    0.2922786287704551,
+    43,
+    44
+   ],
+   "value": -27.0355371845638
+  }
+ ]
+}

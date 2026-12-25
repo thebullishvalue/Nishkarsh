@@ -937,8 +937,11 @@ class FairValueEngine:
             d = np.arange(1, OU_PROJECTION_DAYS + 1)
             self.ou_projection = mu + (current_r - mu) * np.exp(-dynamic_theta * d)
             if theta_std > 0:
-                self.ou_projection_upper = mu + (current_r - mu) * np.exp(-(dynamic_theta - theta_std) * d)
-                self.ou_projection_lower = mu + (current_r - mu) * np.exp(-(dynamic_theta + theta_std) * d)
+                # Slower and faster reversion bound the path; below the mean the slower one is the LOWER
+                # edge, and a speed under zero would run away from the mean instead of towards it.
+                slow = mu + (current_r - mu) * np.exp(-max(dynamic_theta - theta_std, 0.0) * d)
+                fast = mu + (current_r - mu) * np.exp(-(dynamic_theta + theta_std) * d)
+                self.ou_projection_upper, self.ou_projection_lower = np.maximum(slow, fast), np.minimum(slow, fast)
             else:
                 self.ou_projection_upper = self.ou_projection.copy()
                 self.ou_projection_lower = self.ou_projection.copy()

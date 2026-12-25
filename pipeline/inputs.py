@@ -4,7 +4,9 @@ Order (each step is an audit item):
   1. ``parse_dates`` on the selected date column — a date is REQUIRED (A5-01/13: no
      dayfirst guessing, no "None" date path that mapped every row to 1970-01-01).
   2. drop unparseable-date rows, stable sort by date, de-duplicate dates (keep last).
-  3. numeric coercion; forward-fill ONLY (no bfill look-ahead).
+  3. numbers read as sheets print them (``data.numbers``); rows dated after ``today`` and rows
+     after the target's last value are not readings and are skipped; forward-fill ONLY (no bfill
+     look-ahead).
   4. non-IST sheet columns (US yields, ``NON_IST_SHEET_COLUMNS``) lagged one row — their
      close for date D prints after the NSE close of D (A2-04/R5).
   5. predictor history guard: a predictor still NaN in the last ``min_data_points`` rows
@@ -24,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from data.dates import parse_dates
+from data.numbers import to_number, unreadable
 from pipeline.config import PipelineConfig
 
 
@@ -99,7 +102,7 @@ def _date_warnings(col: str, rep: dict) -> list[str]:
     return out
 
 
-def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig) -> PreparedInputs:
+def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> PreparedInputs:
     if df is None or len(df) == 0:
         raise InputError("The sheet is empty.")
     if cfg.date_col not in df.columns:
@@ -132,14 +135,35 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig) -> PreparedInputs:
     if n_dup:
         warnings.append(f"{n_dup} duplicated date row(s) dropped (kept the last).")
         raw = raw[~raw["__date__"].duplicated(keep="last")]
-    rows_raw = int(len(raw))
-    if rows_raw == 0:
+    if len(raw) == 0:
         raise InputError("No row has a parseable date.")
+    # Rows prepared ahead of time carry no reading; filled forward they became today's.
+    today_ts = (pd.Timestamp(today) if today is not None
+                else pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)).normalize()
+    n_future = int((raw["__date__"].dt.normalize() > today_ts).sum())
+    if n_future == len(raw):
+        raise InputError(f"Every row is dated after today ({today_ts.date()}).")
+    if n_future:
+        warnings.append(f"Future rows: {n_future} row(s) dated after {today_ts.date()} skipped.")
+        raw = raw[raw["__date__"].dt.normalize() <= today_ts]
+    last_target = to_number(raw[cfg.target]).last_valid_index()
+    if last_target is None:
+        raise InputError(f"Target column {cfg.target!r} has no numeric values.")
+    n_open = len(raw) - 1 - int(np.flatnonzero(raw.index == last_target)[-1])
+    if n_open:
+        raw = raw.iloc[:len(raw) - n_open]
+        warnings.append(f"Unfinished rows: {n_open} row(s) after the last {cfg.target} value "
+                        f"({raw['__date__'].iloc[-1].date()}) skipped.")
+    rows_raw = int(len(raw))
     dates_all = pd.DatetimeIndex(raw["__date__"], name="Date")
 
     # 3. numeric coercion (all non-date columns, for the macro panel too) + ffill only
     num_cols = [c for c in raw.columns if c not in (cfg.date_col, "__date__")]
-    numeric = raw[num_cols].apply(pd.to_numeric, errors="coerce")
+    numeric = raw[num_cols].apply(to_number)
+    bad = {c: n for c in [cfg.target] + features if (n := unreadable(raw[c]))}
+    if bad:
+        warnings.append("Unreadable cells: " + ", ".join(f"{c} {n}" for c, n in bad.items())
+                        + " — text where a number should be; the last value before each is carried forward.")
     numeric = numeric.loc[:, numeric.notna().any()]
     numeric.index = dates_all
     numeric = numeric.ffill()

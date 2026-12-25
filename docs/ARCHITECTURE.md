@@ -9,7 +9,7 @@
    AARAMBH  purged walk-forward ensemble          NIRNAY  per-stock MSF + MMR oscillator,
    forecast of forward 10-day Δlog(PE)            online regime ensemble → daily breadth
    from 20-day predictor momentum                 over n_live warm constituents
-                          │  Forecast → zA = causal z           │  −Avg_Signal → zN = causal z (NaN = NO_DATA)
+                          │  Forecast → zA = causal z           │  NIRNAY_SIGN·Avg_Signal → zN = causal z (NaN = NO_DATA)
                           └──────────────┬──────────────────────┘
                                          ▼
                       CONCLUSION (convergence/conclusion.py)

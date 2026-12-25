@@ -47,11 +47,11 @@ def _long(closes, prevs, isin="INE1", symbols=None):
                          "prev_close": prevs, "volume": [100.0] * len(closes)})
 
 
-def test_split_is_back_adjusted_with_nse_prevclose():
-    # 1:2 split on day 3: price 200 → 100; NSE prints PREVCLOSE 100 (adjusted) that day.
+def test_split_is_back_adjusted_with_its_factor():
+    # 1:2 split on day 3: price 202 → 101. NSE's PREVCLOSE stays 202 that day (see test_audit_2544).
     closes = [200.0, 202.0, 101.0, 102.0]
-    prevs = [199.0, 200.0, 101.0, 101.0]
-    adj = adjusted_ohlcv(_long(closes, prevs), "INE1")
+    long = _long(closes, [199.0, 200.0, 202.0, 101.0])
+    adj = adjusted_ohlcv(long, "INE1", {long["date"].iloc[2]: 0.5})
     assert adj.attrs["corporate_actions"] == 1
     np.testing.assert_allclose(adj["Close"].to_numpy(), [100.0, 101.0, 101.0, 102.0])
     np.testing.assert_allclose(adj["Volume"].to_numpy()[:2], [200.0, 200.0])   # volume scaled inversely

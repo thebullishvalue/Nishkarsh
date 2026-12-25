@@ -1,4 +1,4 @@
-"""Nishkarsh v2.0.0 — DATA: the only IO boundary.
+"""Nishkarsh — DATA: the only IO boundary.
 
 fetcher (yfinance / Google Sheets), constituents (niftyindices / Wikipedia / fallback),
 cache (pickle-free Parquet/JSON, atomic), circuit_breaker, sources (FetchResult + the

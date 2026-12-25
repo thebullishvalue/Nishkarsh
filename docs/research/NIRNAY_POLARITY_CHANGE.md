@@ -1,5 +1,8 @@
 # Nirnay polarity: contrarian → trend (2026-11-09, owner decision)
 
+> **2.5.44 note.** These bhavcopy prices were not split-adjusted as stated (see the note at the top of
+> [`EDGE_LEDGER.md`](../EDGE_LEDGER.md)). The numbers are kept as recorded.
+
 **Decision.** From 2.3.0 Nirnay's bottom-up readings are oriented **trend** (strength reads
 bullish), set by the single switch `core.config.NIRNAY_POLARITY = "trend"`. The owner's
 rationale: the bottom-up sign should align logically with the top-down (Aarambh) sign — a

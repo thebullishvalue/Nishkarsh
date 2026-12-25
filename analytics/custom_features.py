@@ -34,7 +34,7 @@ def _z(s: pd.Series, w: int = _Z_WINDOW) -> pd.Series:
 
 def _lz(num: pd.Series, den: pd.Series, w: int = _Z_WINDOW) -> pd.Series:
     """z-score of log(num/den) — stationary ratio in z-space."""
-    r = np.log(num.replace(0, np.nan) / den.replace(0, np.nan))
+    r = np.log(num.where(num > 0) / den.where(den > 0))     # crude closed below zero on 2020-04-20
     return _z(r, w)
 
 
@@ -144,7 +144,7 @@ def build_custom_features(panel: pd.DataFrame) -> pd.DataFrame:
     if has("HG=F"):
         out["COPPER_MOM"] = p["HG=F"].pct_change(21)
     if has("GC=F", "INR=X"):
-        out["GOLD_INR"] = _z(np.log((p["GC=F"] * p["INR=X"]).replace(0, np.nan)))
+        out["GOLD_INR"] = _z(np.log((p["GC=F"] * p["INR=X"]).where(lambda v: v > 0)))
     if has("ZW=F", "ZC=F", "ZS=F", "SB=F"):
         agri = pd.concat(
             [p[c].pct_change(21) for c in ("ZW=F", "ZC=F", "ZS=F", "SB=F")], axis=1

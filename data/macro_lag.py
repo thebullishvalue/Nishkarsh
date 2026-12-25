@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — one-NSE-session lag for non-IST-synchronous market data (audit A2-04).
+Nishkarsh — one-NSE-session lag for non-IST-synchronous market data (audit A2-04).
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
 The look-ahead it removes: a US / EU / FX / commodity close dated D prints AFTER the NSE

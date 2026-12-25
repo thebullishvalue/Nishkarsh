@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — Circuit Breaker + Retry-with-Backoff fault tolerance.
+Nishkarsh — Circuit Breaker + Retry-with-Backoff fault tolerance.
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
 State machine (thread-safe; every transition happens under one lock):

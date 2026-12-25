@@ -14,6 +14,7 @@ hundreds of small solves for which one BLAS thread is fastest on every host.
 
 from __future__ import annotations
 
+import inspect
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -90,11 +91,12 @@ class PipelineResult:
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 def _call(fn, *args, force=False):
-    """Call a DataSources method with an explicit ``force`` (protocol: constituents() may lack it)."""
-    try:
+    """Call a DataSources method with an explicit ``force`` (protocol: constituents() may lack it).
+    Asked of the signature, not tried: a TypeError raised inside a source is that source's fault."""
+    params = inspect.signature(fn).parameters.values()
+    if any(p.name == "force" or p.kind is p.VAR_KEYWORD for p in params):
         return fn(*args, force=force)
-    except TypeError:
-        return fn(*args)
+    return fn(*args)
 
 
 def _as_fetch(x, empty_value) -> FetchResult:
@@ -139,6 +141,11 @@ def compute_precedent(nko: pd.DataFrame, price_levels: pd.Series | None, cfg: Pi
     if nko is None or nko.empty or price_levels is None or not len(price_levels):
         return {"analogs": [], "summary": {}, "hero": None}
     state = nko_state_frame(nko, price_levels, holds)
+    # The matcher takes the last two-system date as "today". When the read itself is top-down
+    # only, that is an older date, and its precedents are not this read's.
+    read = nko["NKO"].dropna().index
+    if not len(read) or not bool(nko["two_system"].loc[read[-1]]):
+        return {"analogs": [], "summary": {}, "hero": None}
     analogs, uncond = find_state_analogs(state, holds, gap=max(int(max(holds)), int(cfg.mom_k)))
     summary = summarize_forward(analogs, holds, uncond) if analogs else {}
     hp = int(cfg.horizon) if summary.get(int(cfg.horizon)) else int(max(holds))
@@ -162,17 +169,23 @@ def _attach_shell(result: PipelineResult, today) -> None:
     con = result.conclusion
     payload = con.to_dict()
     nko = payload.get("nko") or {}
+    # Every number beside the read is the read's own date: the stocks can run a day ahead of the
+    # sheet or a week behind it. An older breadth is shown with its date (the verdict carries both).
+    read_day = pd.Timestamp(nko["as_of"]).normalize() if nko.get("as_of") else None
     daily = result.nirnay_daily
     breadth = None
     if daily is not None and len(daily):
-        lr = daily.iloc[-1]
-        breadth = {"overbought_pct": lr.get("Overbought_Pct"), "oversold_pct": lr.get("Oversold_Pct"),
-                   "n_live": lr.get("n_live"), "n_universe": lr.get("n_universe"),
-                   "as_of": str(pd.Timestamp(daily.index[-1]).date())}
+        upto = daily if read_day is None else daily[pd.DatetimeIndex(daily.index).normalize() <= read_day]
+        if len(upto):
+            lr = upto.iloc[-1]
+            breadth = {"overbought_pct": lr.get("Overbought_Pct"), "oversold_pct": lr.get("Oversold_Pct"),
+                       "n_live": lr.get("n_live"), "n_universe": lr.get("n_universe"),
+                       "as_of": str(pd.Timestamp(upto.index[-1]).date())}
     ar = None
     fr = con.frame
-    if fr is not None and "agreement_ratio" in fr.columns and fr["agreement_ratio"].notna().any():
-        ar = float(fr["agreement_ratio"].dropna().iloc[-1])
+    if fr is not None and "agreement_ratio" in fr.columns and read_day in fr.index:
+        ar = float(fr.loc[read_day, "agreement_ratio"])
+        ar = ar if np.isfinite(ar) else None
     try:
         verdict = build_read_verdict(payload, (result.precedent or {}).get("hero"), synthetic=result.synthetic,
                                      breadth=breadth, agreement_ratio=ar,
@@ -189,7 +202,11 @@ def _attach_shell(result: PipelineResult, today) -> None:
         tape = build_tape(None, getattr(prep, "sheet_panel", None),
                           [c for c in getattr(getattr(prep, "sheet_panel", None), "columns", [])
                            if c != result.config.target])
-    result.shell = {"tape": tape, "freshness": freshness, "quote": build_quote(result.label_levels),
+    # The bar prints one "As of": the index's level belongs to that date, not to a later one.
+    levels = result.label_levels
+    if levels is not None and len(levels) and as_of:
+        levels = levels[pd.DatetimeIndex(levels.index).normalize() <= pd.Timestamp(as_of).normalize()]
+    result.shell = {"tape": tape, "freshness": freshness, "quote": build_quote(levels),
                     "notices": build_notices(warnings=result.warnings, synthetic=result.synthetic,
                                              forward_mode=bool(result.config.forward_mode), nko=nko,
                                              freshness=freshness)}
@@ -218,13 +235,14 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
     prog = progress or (lambda pct, title, sub="": None)
     T: dict[str, float] = {}
     t_all = time.perf_counter()
-    today_ts = (pd.Timestamp.today() if today is None else pd.Timestamp(today)).normalize()
+    today_ts = (pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None) if today is None   # NSE's date
+                else pd.Timestamp(today)).normalize()
     run_id = log.begin_run()
     warnings: list[str] = []
 
     # ── 0. inputs ────────────────────────────────────────────────────────────
     t = time.perf_counter()
-    prepared = prepare_sheet(sheet_df, cfg)          # raises InputError with a user-facing message
+    prepared = prepare_sheet(sheet_df, cfg, today_ts)          # raises InputError with a user-facing message
     warnings += prepared.warnings
     T["inputs"] = time.perf_counter() - t
     log.header(f"{C.PRODUCT_NAME} · Unified analysis", C.VERSION)
@@ -361,7 +379,7 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
         sheet_idx = prepared.sheet_panel[idx_col].dropna()
         sheet_idx = sheet_idx[sheet_idx > 0]
         if len(sheet_idx):
-            r_index = FetchResult(sheet_idx, "live", as_of=str(sheet_idx.index[-1].date()),
+            r_index = FetchResult(sheet_idx, getattr(sheet_info, "provenance", "live"), as_of=str(sheet_idx.index[-1].date()),
                                   note=f"sheet column {idx_col} (IST index level) — {cfg.index_symbol} unavailable")
             warnings.append(f"{cfg.index_symbol} unavailable — the return label is the sheet's {idx_col} column.")
     basket = build_index_return_levels(ohlcv) if ohlcv else None

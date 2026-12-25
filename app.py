@@ -30,6 +30,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
 os.environ.setdefault("NUMBA_CACHE_DIR", os.path.join(os.path.expanduser("~"), ".cache", "nishkarsh", "numba"))
 
 import html  # noqa: E402
+import logging  # noqa: E402
 import sys  # noqa: E402
 import warnings  # noqa: E402
 from datetime import datetime, timedelta, timezone  # noqa: E402
@@ -53,8 +54,9 @@ from core.config import (  # noqa: E402
 from pipeline.config import PipelineConfig  # noqa: E402
 from pipeline.inputs import InputError, sheet_content_hash  # noqa: E402
 from pipeline.run import SESSION_KEYS, run_pipeline  # noqa: E402
+from pipeline.shell import redact, refresh_freshness  # noqa: E402
 from ui.components import (  # noqa: E402
-    _d, _list, _str, asof_date, num, panel, render_control_hint, render_header, render_kpi_strip, render_nav_brand,
+    _d, _list, _str, asof_date, num, render_control_hint, render_header, render_kpi_strip, render_nav_brand,
     render_outcome_grid, render_system_grid,
     render_notice_rail, render_section_header, render_ticker, render_top_bar,
     render_warning_box,
@@ -272,8 +274,10 @@ def _resolve_inputs(df: pd.DataFrame) -> dict | str:
     """Target, date column and predictors — the defaults the retired "Model settings" controls
     defaulted to (rule 28: the model is not user-configurable). Returns an error string when the
     sheet cannot carry a run."""
+    from data.numbers import to_number
+    filled = {c: df[c].notna() for c in df.columns}        # blank rows below the data do not count
     numeric = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])
-               or pd.to_numeric(df[c], errors="coerce").notna().mean() > 0.9]
+               or (filled[c].any() and to_number(df[c][filled[c]]).notna().mean() > 0.9)]
     date_cols = [c for c in df.columns if "date" in str(c).lower()] or [c for c in df.columns if c not in numeric]
     if len(numeric) < 2 or not date_cols:
         return "The sheet needs a date column and at least 2 numeric columns."
@@ -326,7 +330,7 @@ def main() -> None:
                     df = pd.read_csv(up) if up.name.lower().endswith(".csv") else pd.read_excel(up)
                 except Exception as e:  # noqa: BLE001
                     progress_container.empty()
-                    st.error(f"Could not read the file: {e}")
+                    st.error(f"Could not read the file: {redact(e)}")
                     return
                 from data.sources import FetchResult
                 ss.update(data=df, run_analysis=True, _sources_kind=source,
@@ -448,6 +452,12 @@ def main() -> None:
                 progress_container.empty()
                 st.error(str(e))
                 return
+            except Exception as e:  # noqa: BLE001 — said on the page; the trace goes to the log
+                logging.getLogger("pipeline").exception("run failed")
+                progress_container.empty()
+                render_warning_box("The run did not finish", f"{type(e).__name__}: {redact(e)}. Use Refresh data to "
+                                   "try again, or Start over to load another sheet.")
+                return
             progress_container.empty()
             bundle = result.to_session_state()
             ss.update(bundle)
@@ -468,7 +478,8 @@ def _shell_context() -> dict:
     v = read_verdict()
     notices = [n for n in _list(rr.get("notices")) if isinstance(n, dict)]
     notices += [n for n in _list(ss.get("_pending_notices")) if isinstance(n, dict)]
-    return {"tape": _list(rr.get("tape")), "quote": _d(rr.get("quote")), "fresh": _d(rr.get("freshness")),
+    fresh, notices = refresh_freshness(_d(rr.get("freshness")), notices, ss.get("_today"))
+    return {"tape": _list(rr.get("tape")), "quote": _d(rr.get("quote")), "fresh": fresh,
             "notices": notices, "verdict": v}
 
 

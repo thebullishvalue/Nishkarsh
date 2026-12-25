@@ -40,7 +40,7 @@ correctness · **S2** logic / coherence / vision · **S3** hygiene.
 | ID | Sev | Finding | Resolution |
 |---|---|---|---|
 | A2-01 | S1 | Online-HMM emission std floored at 1e-4 → states collapsed onto frozen means in 50/50 stocks; a one-row window slide flipped 25% of regime labels. | Floor `NIRNAY_HMM_STD_FLOOR = 0.10` (kernel and class oracle): start-shift flips 11.6% → 0.00%. |
-| A2-02 | S1 | Convergence read Nirnay contrarian in one dimension and trend-following in another (opposite on 75% of days). | One polarity (contrarian) in every anatomy dimension; the conclusion uses −Avg_Signal. |
+| A2-02 | S1 | Convergence read Nirnay contrarian in one dimension and trend-following in another (opposite on 75% of days). | One polarity (contrarian) in every anatomy dimension; the conclusion uses −Avg_Signal. (Since 2.3.0 the one polarity is trend: +Avg_Signal, `NIRNAY_POLARITY`.) |
 | A2-03/13 | S1 | Pre-listing NaN rows counted as Neutral (Oversold_Pct bias −6 pp); warm-up rows entered convergence. | NaN-Close rows dropped; `Warmup` flag; breadth over `n_live` warm names; bias 0.00 pp. |
 | A2-04 | S1 | US/EU/FX/commodity closes dated D (printing after the NSE close of D) were joined onto NSE date D. | `data.macro_lag.lag_non_ist` (one NSE session); sheet US yields lagged one row (`NON_IST_SHEET_COLUMNS`). |
 | A2-05 | S1 | Hard-coded `df["DATE"]` crashed when the sheet's date column had another name. | Canonical dates from the selected column via `parse_dates`. |

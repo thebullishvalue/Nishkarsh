@@ -1,5 +1,5 @@
 """
-Nishkarsh v2.0.0 — TTL memory + disk cache with last-good snapshots. NO PICKLE.
+Nishkarsh — TTL memory + disk cache with last-good snapshots. NO PICKLE.
 निष्कर्ष (Nishkarsha) — "Conclusion / Inference"
 
 Storage (audit A5-16 — the v1 cache unpickled any ``*.pkl`` in its folder, so a planted
@@ -24,7 +24,6 @@ caller trims it to the window it wants — a day rollover no longer orphans the 
 At most ``max_per_tag`` snapshots are kept per tag.
 
 Force refresh is an explicit ``force=`` argument on the fetchers (audit A5-05).
-``begin_force_refresh()`` survives only as a deprecated, process-wide shim for the v1 app.
 """
 
 from __future__ import annotations
@@ -476,22 +475,3 @@ def purge_legacy_pickles(root: Path | str | None = None) -> int:
             except OSError:
                 pass
     return n
-
-
-# ── Deprecated v1 force-refresh shim ─────────────────────────────────────────
-# v1 keyed this by Streamlit session id, which worker threads do not carry, so the
-# "Refresh Data" button was a no-op for macro/OHLCV (audit A5-05). Callers should pass
-# ``force=True`` to the fetchers. Until app.py is rewritten, this opens a PROCESS-WIDE
-# window during which fetchers treat ``force=False`` as ``force=True`` (cache is bypassed,
-# snapshots are kept as the failure fallback). No Streamlit import, no session magic.
-_FORCE_UNTIL = 0.0
-
-
-def begin_force_refresh(window: float = 300.0) -> None:
-    """DEPRECATED — pass ``force=True`` to the fetchers instead."""
-    global _FORCE_UNTIL
-    _FORCE_UNTIL = time.time() + float(window)
-
-
-def force_window_active() -> bool:
-    return time.time() < _FORCE_UNTIL

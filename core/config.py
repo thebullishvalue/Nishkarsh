@@ -13,7 +13,7 @@ Rules:
 
 # ─── Version / Product ───────────────────────────────────────────────────────
 
-VERSION = "2.5.43"
+VERSION = "2.5.44"
 PRODUCT_NAME = "NISHKARSH"
 COMPANY = "@thebullishvalue"
 
@@ -350,7 +350,7 @@ GLOBAL_MACRO_MAP = {
     "International Treasury (ex-US)":    "IGOV",
     "International Treasury SPDR":       "BWX",
     "International Corporate Bonds":     "IBND",
-    "Eurozone Government Bond":          "IEGA.L",
+    "Eurozone Government Bond":          "IEGA.AS",   # the London line was delisted
     "Eurozone Corporate Bond (IG)":      "IEAC.L",
     "Germany Short-Term (Schatz)":       "SDEU.L",
     "UK Gilts":                          "IGLT.L",

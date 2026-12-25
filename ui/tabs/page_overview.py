@@ -16,7 +16,7 @@ from __future__ import annotations
 import streamlit as st
 
 from ui.components import (
-    _d, _str, fmt, num, render_empty_state, render_hero_card, render_kpi_strip, render_section_header, signed,
+    _d, _str, fmt, num, pretty_date, render_empty_state, render_hero_card, render_kpi_strip, render_section_header, signed,
     tone_of,
 )
 
@@ -46,6 +46,9 @@ def kpi_items(v: dict) -> list[dict]:
     bull, bear = num(b.get("bull_pct")), num(b.get("bear_pct"))
     breadth_sub = (f"{bull:.0f}% {_str(b.get('bull_label'))} · {bear:.0f}% {_str(b.get('bear_label'))}"
                    if bull is not None and bear is not None else "no Nirnay breadth for this run")
+    b_day, read_day = _str(b.get("as_of")), _str(v.get("as_of"))
+    if net is not None and b_day and pretty_date(b_day) != read_day:     # the stocks lag the read
+        breadth_sub = f"as of {pretty_date(b_day)}, not the read's date"
     td = num(k.get("top_down_z"))
     ar = num(k.get("agreement_ratio"))
     return [
@@ -63,7 +66,8 @@ def kpi_items(v: dict) -> list[dict]:
         {"label": "Top-Down Pillar", "value": f"{signed(td, '+.2f')}σ" if td is not None else "—",
          "subtext": "Aarambh's forecast, standardized", "color_class": tone_of(td, 0.5)},
         {"label": "Engine Agreement", "value": fmt(ar, ".0%") if ar is not None else "—",
-         "subtext": "Aarambh × Nirnay, four dimensions", "color_class": "neutral"},
+         "subtext": ("Aarambh × Nirnay, four dimensions" if ar is not None else "no stock data on the read's date"),
+         "color_class": "neutral"},
     ]
 
 
