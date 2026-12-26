@@ -41,7 +41,7 @@ from ui.components import (
 )
 from ui.copy import GLOSSARY, LEVELS_TAG, METHOD_LINES, NIRNAY_READ_SENTENCE, NKO_PILLAR_PLAIN
 from ui.palette import UI_CHART_HEIGHT_MEDIUM
-from ui.theme import chart_color, chart_layout, grid_rgba, style_axes
+from ui.theme import chart_color, chart_layout, chart_rgba, grid_rgba, style_axes
 
 __all__ = ["build_ledger_rows", "edge_table_rows", "redact", "render_system_page"]
 
@@ -234,7 +234,7 @@ def _edge_bars(edges: dict) -> go.Figure | None:
     fig = go.Figure()
     for name, hue, pts in series:
         fig.add_trace(go.Bar(x=[p for p, _ in pts], y=[v for _, v in pts], name=name,
-                             marker=dict(color=chart_color(hue)),
+                             marker=dict(color=chart_rgba(hue, 0.55) if hue == "cyan" else chart_color(hue)),      # the read's blue, lighter
                              customdata=[[signed(v, "+.3f")] for _, v in pts],
                              hovertemplate="%{fullData.name}: %{customdata[0]}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.10), line_width=0.6)
@@ -482,7 +482,7 @@ def _process_health_items() -> tuple[list[dict], list[dict]]:
         hit = float(s.get("hit_rate", 0.0)) * 100.0
         last = num(s.get("last_fetch_time"))
         caches.append({
-            "label": f"Cache · {_str(s.get('namespace'), 'cache')}",
+            "label": f"Cache · {_str(s.get('namespace'), 'cache').replace('_', ' ')}",
             "value": f"{hit:.0f}%" if total else "—",
             "subtext": f"{int(s.get('disk_entries', 0))} on disk · "
                        + (f"last fetch {(now - last) / 60:.0f}m ago" if last else "no fetch this session"),

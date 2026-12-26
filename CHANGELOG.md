@@ -13,6 +13,24 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.7.1] — 2026-12-27
+### Changed
+- The drivers chart no longer runs "top 3" over the names on a phone. The three largest are in full colour and named under it.
+- Precedent writes its dates as 24 Dec 2026, and Convergence says yes or no.
+- **The family skill** has what this pass taught.
+
+### Fixed
+- **On a phone the rail closes when you press Run.** It stayed open over the page, so the result was hidden behind it.
+- The file box has a name for screen readers.
+- On a phone, the returns in an analog card stand three to a row: "+10.8%" ran out of its cell.
+- **A figure is never cut in two.** On a 1280px laptop a long rupee amount dropped its last digit to a second line, and on
+  a phone its sign stood alone above it. The row now takes the size at which its longest figure fits.
+- A line never starts with a dot, and a plus or minus stays with its rupees.
+- Greek letters keep their case in headings: σ had become Σ, which means a sum.
+- A table one or two rows longer than its panel is shown whole, and an empty cell reads "—".
+
+---
+
 ## [2.7.0] — 2026-12-27
 ### Changed
 - **Easier to read, in both appearances.** Text stands at 7:1 or more against what it sits on (it was 4.5:1).

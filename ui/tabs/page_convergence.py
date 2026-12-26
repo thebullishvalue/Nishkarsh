@@ -130,7 +130,7 @@ def divergence_rows(events, frame_index, window: int = 20) -> tuple[pd.DataFrame
         "Type": [_DIV_WORD.get(_str(t), _str(t, "—").replace("_", " ").title()) for t in shown["type"]],
         "Aarambh": pd.to_numeric(shown.get("zA"), errors="coerce").to_numpy(dtype=float),
         "Nirnay": pd.to_numeric(shown.get("zN"), errors="coerce").to_numpy(dtype=float),
-        "Persistent": ["yes" if bool(x) else "" for x in shown.get("persistent", pd.Series(False, index=shown.index))],
+        "Persistent": ["yes" if bool(x) else "no" for x in shown.get("persistent", pd.Series(False, index=shown.index))],
         "What happened": [_what(r) for _, r in shown.iterrows()],
     }, index=shown.index)
     tbl.index.name = "Date"
@@ -191,27 +191,24 @@ def _read_chart(w: pd.DataFrame) -> None:
 
 
 def _drivers_chart(rows: list[dict], k: dict) -> None:
-    """Today's pillars and their ten inputs on one z scale; the top-3 inputs marked."""
+    """Today's pillars and their ten inputs on one z scale; the three largest inputs in full colour (a "top 3" beside each bar ran over the names on a phone)."""
     rows = [r for r in rows if r["z"] is not None]
     labels = [(f"<b>{r['label'].upper()}</b>" if r["kind"] == "pillar" else r["label"]) for r in rows][::-1]
     vals = [r["z"] for r in rows][::-1]
     kinds = [r for r in rows][::-1]
     colors = [(chart_color("emerald") if z > 0 else chart_color("rose")) if (r["kind"] == "pillar" or r["driver"])
               else chart_rgba("emerald" if z > 0 else "rose", 0.45) for r, z in zip(kinds, vals)]
-    text = ["top 3" if r["driver"] else "" for r in kinds]
-    fig = go.Figure(go.Bar(x=vals, y=labels, orientation="h", marker=dict(color=colors), text=text,
-                           textposition="outside", cliponaxis=False,
-                           textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
+    fig = go.Figure(go.Bar(x=vals, y=labels, orientation="h", marker=dict(color=colors),
                            customdata=[[signed(z, "+.2f")] for z in vals],
                            hovertemplate="%{y}: %{customdata[0]}σ<extra></extra>"))
-    span = max([abs(z) for z in vals] + [1.0]) * 1.25
+    span = max([abs(z) for z in vals] + [1.0]) * 1.1
     fig.add_vline(x=0, line_color=grid_rgba(0.12), line_width=0.6)
     fig.update_layout(**chart_layout(height=max(240, len(labels) * 26), show_legend=False))
     style_axes(fig, x_title="z, + bullish", y_range=None)
     fig.update_xaxes(range=[-span, span])
     fig.update_yaxes(showgrid=False, zeroline=False)
     drivers = [_d(c) for c in _list(_d(k).get("drivers"))]
-    foot = ("Largest inputs today: " + ", ".join(
+    foot = ("Largest inputs today, in full colour: " + ", ".join(
         f"{_component_label(c.get('id'), c.get('label')).lower()} {signed(c.get('z'), '+.1f')}" for c in drivers)
         + ". Bold rows are the pillars; each is the average of the inputs under it, re-standardized."
         if drivers else "Bold rows are the pillars; each is the average of the inputs under it, re-standardized.")

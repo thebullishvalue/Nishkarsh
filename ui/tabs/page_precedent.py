@@ -32,7 +32,7 @@ import streamlit as st
 from convergence.verdict import lean_word
 from core.config import EDGE_ALPHA
 from ui.components import (
-    PILLARS, _d, _date, _list, _str, esc, index_name, nko_side, num, plural, render_chart_panel, render_chip,
+    PILLARS, _d, _date, _list, _str, asof_date, esc, index_name, nko_side, num, plural, render_chart_panel, render_chip,
     render_empty_state, render_interpretation_card, render_kpi_strip, render_section_header, signed, z_side,
 )
 from ui.copy import GLOSSARY, NKO_PILLAR_PLAIN
@@ -227,7 +227,7 @@ def analog_card_html(rank: int, a: dict, holds: tuple[int, ...], label: str) -> 
         f'<div class="analog-card-head">\n'
         f'<div class="analog-card-id">\n'
         f'<div class="analog-eyebrow">Analog {int(rank)} · Historical Match</div>\n'
-        f'<div class="analog-symbol">{esc(_date(a.get("date")) or "—")}</div>\n'
+        f'<div class="analog-symbol">{esc(asof_date(a.get("date")) or "—")}</div>\n'
         f'</div>\n'
         f'{chip}\n'
         f'</div>\n'

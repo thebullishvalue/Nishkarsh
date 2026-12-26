@@ -15,7 +15,6 @@ bullish-positive columns tinted by sign; missing = "—"; on-screen rows capped,
 
 from __future__ import annotations
 
-from datetime import datetime
 
 import pandas as pd
 import streamlit as st
@@ -130,7 +129,7 @@ def render_data_page() -> None:
     def _download() -> None:
         st.download_button(
             "Download the record (CSV)", record.reset_index().to_csv(index=False).encode("utf-8"),
-            f"nishkarsh_{safe}_{datetime.now().strftime('%Y%m%d')}.csv", "text/csv",
+            f"nishkarsh_{safe}_{pd.Timestamp.now(tz='Asia/Kolkata'):%Y%m%d}.csv", "text/csv",
         )
 
     render_table_panel(
