@@ -142,9 +142,9 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
                 else pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)).normalize()
     n_future = int((raw["__date__"].dt.normalize() > today_ts).sum())
     if n_future == len(raw):
-        raise InputError(f"Every row is dated after today ({today_ts.date()}).")
+        raise InputError(f"Every row is dated after today ({today_ts:%d %b %Y}).")
     if n_future:
-        warnings.append(f"Future rows: {n_future} row(s) dated after {today_ts.date()} skipped.")
+        warnings.append(f"Future rows: {n_future} row(s) dated after {today_ts:%d %b %Y} skipped.")
         raw = raw[raw["__date__"].dt.normalize() <= today_ts]
     last_target = to_number(raw[cfg.target]).last_valid_index()
     if last_target is None:
@@ -153,7 +153,7 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     if n_open:
         raw = raw.iloc[:len(raw) - n_open]
         warnings.append(f"Unfinished rows: {n_open} row(s) after the last {cfg.target} value "
-                        f"({raw['__date__'].iloc[-1].date()}) skipped.")
+                        f"({raw['__date__'].iloc[-1]:%d %b %Y}) skipped.")
     rows_raw = int(len(raw))
     dates_all = pd.DatetimeIndex(raw["__date__"], name="Date")
 
@@ -208,13 +208,13 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
         gained = int(((dates_all >= alt_start) & (dates_all < late[bounding])).sum())
         if gained >= 252:
             warnings.append(
-                f"Predictor {bounding} starts {late[bounding].date()} and truncates the usable history: "
-                f"without it the data would start {pd.Timestamp(alt_start).date()} (+{gained} rows, "
+                f"Predictor {bounding} starts {late[bounding]:%d %b %Y} and truncates the usable history: "
+                f"without it the data would start {pd.Timestamp(alt_start):%d %b %Y} (+{gained} rows, "
                 f"≈{gained / 252:.1f} years), which would give the edge tests more non-overlapping "
                 "windows.")
     if len(data) < int(cfg.min_data_points):
         raise InputError(f"Need {cfg.min_data_points}+ complete rows for the walk-forward; have {len(data)} "
-                         f"(effective start {eff_start.date()}"
+                         f"(effective start {eff_start:%d %b %Y}"
                          + (f", bounded by {bounding}" if bounding else "") + ").")
 
     # 6. engine representation
@@ -245,7 +245,7 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
         raise InputError(
             f"Need ≥ {need} usable rows (MIN_TRAIN {cfg.min_train} + horizon {cfg.horizon if cfg.forward_mode else 0} "
             f"+ MIN_OOS {cfg.min_oos_rows}) for a genuine out-of-sample read; have {len(data)} "
-            f"({n_label} label-complete) from {data['Date'].iloc[0].date()}.")
+            f"({n_label} label-complete) from {data['Date'].iloc[0]:%d %b %Y}.")
     dates = pd.DatetimeIndex(data["Date"], name="Date")
     hashed = data[["Date", cfg.target] + features].copy()
     content_hash = frame_hash(hashed)

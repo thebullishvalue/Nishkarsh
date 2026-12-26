@@ -329,7 +329,7 @@ def _aarambh_items(rr: dict, rc: dict, forward: bool, h: int) -> list[dict]:
          "tooltip": ("Forward: Aarambh forecasts the Nifty's return over the next sessions, and that forecast is "
                      "what is graded. Levels: it fits the sheet's level as valuation context only.")},
         {"label": "Training Window",
-         "value": f"{lo:,.0f}–{hi:,.0f}" if lo is not None and hi is not None else "—",
+         "value": f"{lo:,.0f} to {hi:,.0f}" if lo is not None and hi is not None else "—",
          "subtext": f"rows per fit · refit every {fmt(wf.get('refit'), '.0f')} sessions",
          "color_class": "neutral", "tooltip": TOOLTIPS["train"]},
         {"label": "Ensemble", "value": "4 models", "subtext": "Ridge · Huber · ElasticNet · PCA-OLS, equal weights",

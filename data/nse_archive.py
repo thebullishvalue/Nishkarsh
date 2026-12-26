@@ -505,7 +505,7 @@ class NSEArchiveSources:
         unverified = []
         for sym, isin in isins.items():
             factors, unread = resolve_factors(cand[sym], announced)
-            unverified += [f"{sym.replace('.NS', '')} {d.date()}" for d in unread]
+            unverified += [f"{sym.replace('.NS', '')} {d:%d %b %Y}" for d in unread]
             df = adjusted_ohlcv(long, isin, factors)
             if len(df):
                 out[sym] = df

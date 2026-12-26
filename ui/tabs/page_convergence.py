@@ -181,7 +181,7 @@ def _read_chart(w: pd.DataFrame) -> None:
         if y.notna().sum() == 0:
             fig.add_annotation(text="no stock data in this window", showarrow=False, xref="x domain",
                                yref="y domain", x=0.5, y=0.5, row=row, col=1,
-                               font=dict(size=10, family="JetBrains Mono, monospace", color=chart_color("slate")))
+                               font=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")))
 
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_STACKED, show_legend=False))
     style_axes(fig, y_title="Read (±100)", y_range=[-100, 100], row=1, col=1)
@@ -201,13 +201,13 @@ def _drivers_chart(rows: list[dict], k: dict) -> None:
     text = ["top 3" if r["driver"] else "" for r in kinds]
     fig = go.Figure(go.Bar(x=vals, y=labels, orientation="h", marker=dict(color=colors), text=text,
                            textposition="outside", cliponaxis=False,
-                           textfont=dict(size=9, family="JetBrains Mono, monospace", color=chart_color("slate")),
+                           textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
                            customdata=[[signed(z, "+.2f")] for z in vals],
                            hovertemplate="%{y}: %{customdata[0]}σ<extra></extra>"))
     span = max([abs(z) for z in vals] + [1.0]) * 1.25
     fig.add_vline(x=0, line_color=grid_rgba(0.12), line_width=0.6)
     fig.update_layout(**chart_layout(height=max(240, len(labels) * 26), show_legend=False))
-    style_axes(fig, x_title="z today · + = bullish", y_range=None)
+    style_axes(fig, x_title="z, + bullish", y_range=None)
     fig.update_xaxes(range=[-span, span])
     fig.update_yaxes(showgrid=False, zeroline=False)
     drivers = [_d(c) for c in _list(_d(k).get("drivers"))]

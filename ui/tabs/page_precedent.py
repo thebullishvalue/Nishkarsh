@@ -140,7 +140,7 @@ def precedent_figure(price: pd.Series, index_label: str, matches: list[tuple], h
         fig.add_trace(go.Scatter(
             x=[p[0] for p in pts], y=[p[1] for p in pts], mode="markers+text", name="Match",
             text=[p[2] for p in pts], textposition="top center", showlegend=False,
-            textfont=dict(size=9, family="JetBrains Mono, monospace", color=chart_color("slate")),
+            textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
             marker=dict(size=7, color=chart_color("slate"), line=dict(color=panel_bg(), width=1)),
             customdata=[[p[3]] for p in pts],
             hovertemplate="Match %{text} · %{customdata[0]}<extra></extra>"))
