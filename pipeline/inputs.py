@@ -79,6 +79,11 @@ def required_rows(cfg: PipelineConfig) -> int:
     return int(cfg.min_train) + (int(cfg.horizon) if cfg.forward_mode else 0) + int(cfg.min_oos_rows)
 
 
+def _count(n: int, thing: str) -> str:
+    """"1 row", "3 rows"."""
+    return f"{n:,} {thing}{'' if n == 1 else 's'}"
+
+
 def _date_warnings(col: str, rep: dict) -> list[str]:
     """Human-readable run warnings for what ``parse_dates`` inferred or repaired."""
     out: list[str] = []
@@ -92,8 +97,8 @@ def _date_warnings(col: str, rep: dict) -> list[str]:
         out.append(f"Date column {col!r} is month-first (US) format — proven: no value fits day-first.")
     drop = rep.get("dropped_out_of_sequence") or []
     if drop:
-        ex = "; ".join(f"row {d['sheet_row']} {d['raw']!r}→{d['parsed']}" for d in drop[:10])
-        out.append(f"{len(drop)} date cell(s) out of chronological sequence excluded (likely typos — "
+        ex = "; ".join(f"row {d['sheet_row']} {d['raw']!r} → {pd.Timestamp(d['parsed']):%d %b %Y}" for d in drop[:10])
+        out.append(f"{_count(len(drop), 'date cell')} out of chronological sequence excluded (likely typos — "
                    f"fix them in the sheet): {ex}" + (" …" if len(drop) > 10 else ""))
     reo = rep.get("reordered")
     if reo:
@@ -129,11 +134,11 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     n_seq = len(date_report.get("dropped_out_of_sequence") or [])
     n_nat = int(raw["__date__"].isna().sum()) - n_seq
     if n_nat > 0:
-        warnings.append(f"{n_nat} row(s) with a blank or unparseable date dropped.")
+        warnings.append(f"{_count(n_nat, 'row')} with a blank or unparseable date dropped.")
     raw = raw.dropna(subset=["__date__"]).sort_values("__date__", kind="mergesort")
     n_dup = int(raw["__date__"].duplicated(keep="last").sum())
     if n_dup:
-        warnings.append(f"{n_dup} duplicated date row(s) dropped (kept the last).")
+        warnings.append(f"{_count(n_dup, 'duplicated date row')} dropped (kept the last).")
         raw = raw[~raw["__date__"].duplicated(keep="last")]
     if len(raw) == 0:
         raise InputError("No row has a parseable date.")
@@ -144,7 +149,7 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     if n_future == len(raw):
         raise InputError(f"Every row is dated after today ({today_ts:%d %b %Y}).")
     if n_future:
-        warnings.append(f"Future rows: {n_future} row(s) dated after {today_ts:%d %b %Y} skipped.")
+        warnings.append(f"Future rows: {_count(n_future, 'row')} dated after {today_ts:%d %b %Y} skipped.")
         raw = raw[raw["__date__"].dt.normalize() <= today_ts]
     last_target = to_number(raw[cfg.target]).last_valid_index()
     if last_target is None:
@@ -152,7 +157,7 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     n_open = len(raw) - 1 - int(np.flatnonzero(raw.index == last_target)[-1])
     if n_open:
         raw = raw.iloc[:len(raw) - n_open]
-        warnings.append(f"Unfinished rows: {n_open} row(s) after the last {cfg.target} value "
+        warnings.append(f"Unfinished rows: {_count(n_open, 'row')} after the last {cfg.target} value "
                         f"({raw['__date__'].iloc[-1]:%d %b %Y}) skipped.")
     rows_raw = int(len(raw))
     dates_all = pd.DatetimeIndex(raw["__date__"], name="Date")
@@ -209,11 +214,11 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
         if gained >= 252:
             warnings.append(
                 f"Predictor {bounding} starts {late[bounding]:%d %b %Y} and truncates the usable history: "
-                f"without it the data would start {pd.Timestamp(alt_start):%d %b %Y} (+{gained} rows, "
+                f"without it the data would start {pd.Timestamp(alt_start):%d %b %Y} (+{gained:,} rows, "
                 f"≈{gained / 252:.1f} years), which would give the edge tests more non-overlapping "
                 "windows.")
     if len(data) < int(cfg.min_data_points):
-        raise InputError(f"Need {cfg.min_data_points}+ complete rows for the walk-forward; have {len(data)} "
+        raise InputError(f"Need {cfg.min_data_points:,}+ complete rows for the walk-forward; have {len(data)} "
                          f"(effective start {eff_start:%d %b %Y}"
                          + (f", bounded by {bounding}" if bounding else "") + ").")
 

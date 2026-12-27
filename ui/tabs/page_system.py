@@ -35,7 +35,7 @@ from convergence.system_views import system_edges
 from core.config import BACKTEST_REFERENCE_BPS, CONV2_ZMIN_PERIODS, EDGE_ALPHA, NIRNAY_POLARITY
 from pipeline.shell import SOURCE_NAMES, redact
 from ui.components import (
-    PILLARS, _d, _list, _str, default_chart_context, edge_periods, edge_status_code, edge_tier, esc, fmt,
+    PILLARS, _d, _glue, _list, _str, default_chart_context, edge_periods, edge_status_code, edge_tier, esc, fmt,
     is_synthetic, num, panel, plural, pretty_date, render_chart_panel, render_chip, render_empty_state,
     render_kpi_strip, render_note, render_section_header, render_sub_header, render_table_panel, signed,
 )
@@ -69,8 +69,8 @@ TOOLTIPS = {
                "it is graded on. On a single-system date only the top-down pillar counts.",
     "cuts": "Each stock's oversold and overbought cuts adapt to its own oscillator history; the card shows the "
             "median across today's live stocks.",
-    "polarity": f"{NIRNAY_READ_SENTENCE} An owner decision (version 2.3.0), recorded with its evidence in "
-                "docs/research/NIRNAY_POLARITY_CHANGE.md.",
+    "polarity": f"{NIRNAY_READ_SENTENCE} An owner decision (version 2.3.0), taken on "
+                "recorded evidence.",
 }
 
 
@@ -385,7 +385,8 @@ def _read_items(con: dict, rr: dict, v: dict) -> list[dict]:
          "subtext": " · ".join(f"{c} {wd}" for c, wd in zip(per, words)) if comps else "no read this run",
          "color_class": "neutral", "tooltip": TOOLTIPS["pillars"]},
         {"label": "Pillar Weights",
-         "value": " · ".join(fmt(x, ".2f") for x in ws) if all(x is not None for x in ws) else "—",
+         "value": "—" if any(x is None for x in ws) else f"{fmt(ws[0], '.2f')} each" if equal      # three figures broke over two lines
+         else " · ".join(fmt(x, ".2f") for x in ws),
          "subtext": " · ".join(words) + (" — equal, fixed" if equal else " — single-system today"),
          "color_class": "neutral", "tooltip": TOOLTIPS["weights"]},
         {"label": "Standardized On", "value": f"≥ {CONV2_ZMIN_PERIODS}",
@@ -538,7 +539,7 @@ def _render_data_health(rc: dict) -> None:
 
 def method_html() -> str:
     rows = "".join(f'<div class="lookback-row prose"><span class="lbl">{esc(k)}</span>'
-                   f'<span class="val">{esc(v)}</span></div>' for k, v in METHOD_LINES)
+                   f'<span class="val">{_glue(esc(v))}</span></div>' for k, v in METHOD_LINES)
     return f'<div class="panel-specs method-specs">{rows}</div>'
 
 
@@ -572,7 +573,7 @@ def render_system_page() -> None:
         f"Every claim Nishkarsh makes, its status on this run's data and the one number that decides it — "
         f"{held_txt}{'holds' if held == 1 else 'hold'}; the read itself is {read_status}.",
         icon="shield", accent="accent")
-    with panel("system-ledger", context=default_chart_context(f"{len(graded)} claims · IDs per docs/EDGE_LEDGER.md",
+    with panel("system-ledger", context=default_chart_context(f"{len(graded)} claims",
                                                              windowed=False),
                footer=esc(f"Graded at one-sided p < {EDGE_ALPHA:g} by rules written before each test; tradeable "
                           f"needs a significant HAC t net of {BACKTEST_REFERENCE_BPS:g} bps a trade.")):

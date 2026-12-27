@@ -138,12 +138,14 @@ def precedent_figure(price: pd.Series, index_label: str, matches: list[tuple], h
             pts.append((idx[i], float(price.iloc[i]), str(lab), out))
     if pts:
         fig.add_trace(go.Scatter(
-            x=[p[0] for p in pts], y=[p[1] for p in pts], mode="markers+text", name="Match",
-            text=[p[2] for p in pts], textposition="top center", showlegend=False,
-            textfont=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")),
+            x=[p[0] for p in pts], y=[p[1] for p in pts], mode="markers", name="Match",
+            text=[p[2] for p in pts], showlegend=False,
             marker=dict(size=7, color=chart_color("slate"), line=dict(color=panel_bg(), width=1)),
             customdata=[[p[3]] for p in pts],
             hovertemplate="Match %{text} · %{customdata[0]}<extra></extra>"))
+        for x, y, lab, _ in pts:        # on the panel's own ground: the price line ran through the digit
+            fig.add_annotation(x=x, y=y, text=lab, showarrow=False, yanchor="bottom", yshift=7, bgcolor=panel_bg(),
+                               borderpad=1, font=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")))
     if today is not None and len(idx):
         k = min(idx.searchsorted(pd.Timestamp(today)), len(idx) - 1)
         fig.add_trace(go.Scatter(
@@ -305,7 +307,7 @@ def render_precedent_page() -> None:
         "rates above describe what followed, they do not forecast what follows.",
         icon="bar-chart", accent="cyan")
     render_empty_state("Not yet graded",
-                       "The matcher's own walk-forward skill has not been measured (Edge Ledger L-10); read the base "
+                       "The matcher's own walk-forward skill has not been measured (L-10 in the Ledger on the System page); read the base "
                        "rate as description.", eyebrow="Precedent")
 
     shown = analogs[:MAX_ANALOG_CARDS]

@@ -13,6 +13,20 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.9.1] — 2026-12-27
+### Fixed
+- **A file or sheet that cannot be read says why on the start screen, which keeps its Run button.** The message stood alone on an empty page,
+  and only Start over brought the button back. A run that fails later keeps the header and footer too.
+- **Wide tables**: a text column that starts past the edge of the frame runs on one line. Wrapped, it made every row tall for words nobody
+  could see yet.
+- **A date or a figure is not split at the end of a line.** "to 29 / Dec" and "₹2.72 / L" were. Now the whole of it moves down.
+- A list in the cards of the start screen breaks after its dot. A line could begin with one.
+- The match numbers on the precedent chart stand on the panel's ground. The price line ran through them.
+- Hovers over the stocks name the stock once, with its reading. Notes count properly ("1 row", "3 rows") and give dates as 27 Dec 2026.
+- The upload box is as tall as its words, which had run out of it.
+
+---
+
 ## [2.9.0] — 2026-12-27
 ### Changed
 - **The page list, after Samhita's.** A page's row is as wide as the fields and buttons under it; it stood 8px in from both sides.

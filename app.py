@@ -291,6 +291,13 @@ def _resolve_inputs(df: pd.DataFrame) -> dict | str:
     return {"target": target, "date_col": date_col, "features": features}
 
 
+def _run_failed(title: str, why: str, then: str = "Use Start over to load another sheet.") -> None:
+    """A run that could not be made, on a page that still has its header and footer: it stood alone on an empty one."""
+    _render_header()
+    render_warning_box(title, f"{why.rstrip('. ')}. {then}")
+    _render_footer()
+
+
 # ─── Main ────────────────────────────────────────────────────────────────────
 def main() -> None:
     st.set_page_config(page_title="NISHKARSH | Nifty 50 Inference", page_icon=_FAVICON, layout="wide",
@@ -322,6 +329,7 @@ def main() -> None:
         if ss.get("_sources_kind") and ss["_sources_kind"] != source:
             _clear_derived()                       # switching source discards everything derived
         has_data = "data" in ss and bool(ss.get("run_analysis"))
+        problem = None      # why the data could not be read: said on the start screen, which keeps its Run button
 
         if source == "Upload":
             up = st.file_uploader("Sheet file", type=["csv", "xlsx"])
@@ -329,14 +337,17 @@ def main() -> None:
                 progress_bar(progress_container, 2, "Reading Uploaded Sheet", up.name)
                 try:
                     df = pd.read_csv(up) if up.name.lower().endswith(".csv") else pd.read_excel(up)
+                    wrong = _resolve_inputs(df)
+                    problem = wrong if isinstance(wrong, str) else None
                 except Exception as e:  # noqa: BLE001
+                    problem = f"Could not read the file: {redact(e)}"
+                if problem:             # it was kept as the session's data, and only Start over brought Run back
                     progress_container.empty()
-                    st.error(f"Could not read the file: {redact(e)}")
-                    return
-                from data.sources import FetchResult
-                ss.update(data=df, run_analysis=True, _sources_kind=source,
-                          _sheet_info=FetchResult(None, "live", None, [], f"upload {up.name}"))
-                st.rerun()
+                else:
+                    from data.sources import FetchResult
+                    ss.update(data=df, run_analysis=True, _sources_kind=source,
+                              _sheet_info=FetchResult(None, "live", None, [], f"upload {up.name}"))
+                    st.rerun()
             elif up is None and not has_data:
                 render_control_hint("CSV or Excel · one row per date")
         elif source == "Google Sheets":
@@ -349,12 +360,13 @@ def main() -> None:
                 render_control_hint("Shared Google Sheet · CSV export")
             refreshing = has_data and ss.get("_force_next") and ss.get("_sources_kind") == source
             if (not has_data and st.button("Run Analysis", type="primary", width="stretch")) or refreshing:
-                if not url:
-                    st.error("Paste a Google Sheets link (or configure one in secrets).")
-                    return
-                progress_bar(progress_container, 2, "Fetching Sheet", "Google Sheets · CSV export")
-                r = _load_sheet(url, force=bool(ss.get("_force_next")))
-                if r.value is None:
+                r = None
+                if url:
+                    progress_bar(progress_container, 2, "Fetching Sheet", "Google Sheets · CSV export")
+                    r = _load_sheet(url, force=bool(ss.get("_force_next")))
+                if r is None:
+                    problem = "Paste a Google Sheets link (or configure one in secrets)."
+                elif r.value is None:
                     if refreshing:      # keep the last-good sheet; say so on the next render
                         ss["_pending_notices"] = [{"kind": "warning", "title": "Refresh failed",
                                                    "body": "The live sheet pull did not complete "
@@ -362,13 +374,12 @@ def main() -> None:
                                                            "data. Try again once the source recovers."}]
                     else:
                         progress_container.empty()
-                        st.error(f"Sheet load failed: {r.note or 'no data'}")
-                        return
+                        problem = f"Sheet load failed: {r.note or 'no data'}"
                 else:
                     from data.sources import FetchResult
                     ss.update(data=r.value, run_analysis=True, _sources_kind=source,
                               _sheet_info=FetchResult(None, r.provenance, r.as_of, list(r.missing), r.note))
-                if not has_data:
+                if not has_data and not problem:
                     st.rerun()
 
     df = ss.get("data") if ss.get("run_analysis") else None
@@ -392,6 +403,9 @@ def main() -> None:
                     "This session had a completed run, but its data is no longer in memory — the server "
                     "dropped it, which happens on hosted deployments when memory is reclaimed. Run the "
                     "analysis again to rebuild it.")
+            if problem:
+                render_warning_box("The data could not be read", f"{problem.rstrip('. ')}. Check the source in the "
+                                   "rail, then Run Analysis again.")
             _render_landing_page()
 
         _hidden_pages(_cold_start)
@@ -417,13 +431,13 @@ def main() -> None:
 
     resolved = _resolve_inputs(df)
     if isinstance(resolved, str):
-        st.error(resolved)
+        _run_failed("The data could not be read", resolved)
         return
     try:
         cfg = PipelineConfig.build(today=ss.get("_today"), target=resolved["target"], features=resolved["features"],
                                    date_col=resolved["date_col"], kappa_enabled=True)
     except ValueError as e:
-        st.error(str(e))
+        _run_failed("The data could not be read", str(e))
         return
     result_key = f"{cfg.fingerprint()}|{sheet_content_hash(df)}|{ss.get('_sources_kind')}"
     cache = ss.setdefault("results_cache", {})
@@ -451,13 +465,13 @@ def main() -> None:
                                       sheet_info=ss.get("_sheet_info"), today=ss.get("_today"))
             except InputError as e:
                 progress_container.empty()
-                st.error(str(e))
+                _run_failed("The data cannot carry a run", str(e))
                 return
             except Exception as e:  # noqa: BLE001 — said on the page; the trace goes to the log
                 logging.getLogger("pipeline").exception("run failed")
                 progress_container.empty()
-                render_warning_box("The run did not finish", f"{type(e).__name__}: {redact(e)}. Use Refresh data to "
-                                   "try again, or Start over to load another sheet.")
+                _run_failed("The run did not finish", f"{type(e).__name__}: {redact(e)}", "Use Refresh data to try again, or "
+                            "Start over to load another sheet.")
                 return
             progress_container.empty()
             bundle = result.to_session_state()

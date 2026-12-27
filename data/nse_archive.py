@@ -516,9 +516,9 @@ class NSEArchiveSources:
         note = f"NSE bhavcopy · {len(out)} linked histories · {n_actions} split, bonus or demerger adjustments"
         unread_days = long.attrs.get("unread_days") or []
         if unread_days:
-            note += f"; {len(unread_days)} day(s) could not be read"
+            note += f"; {len(unread_days)} day{'' if len(unread_days) == 1 else 's'} could not be read"
         if unverified:
-            note += f"; {len(unverified)} large gap(s) not settled by NSE's corporate-action files ({', '.join(unverified[:4])})"
+            note += f"; {len(unverified)} large gap{'' if len(unverified) == 1 else 's'} not settled by NSE's corporate-action files ({', '.join(unverified[:4])})"
         return FetchResult(out, "stale" if unread_days else "live", as_of=last, missing=missing,
                            note=note)
 

@@ -487,7 +487,7 @@ def fetch_sheet(url: str, *, force: bool = False) -> FetchResult:
     try:
         df = sheets_circuit.call(_sheets_download, url)
         cache.put(url, value=df, meta={"rows": int(len(df))})
-        return FetchResult(df, "live", None, [], f"{len(df)} rows")
+        return FetchResult(df, "live", None, [], f"{len(df):,} rows")
     except Exception as ex:  # noqa: BLE001
         # Only this module's own wording is quoted; anything else is named by its type.
         reason = str(ex) if isinstance(ex, (FetchRejected, SheetUnavailable, CircuitBreakerError)) else type(ex).__name__

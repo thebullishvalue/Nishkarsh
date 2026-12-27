@@ -113,13 +113,13 @@ def _stocks_chart(snap: pd.DataFrame) -> None:
               for sd in s["side"]]
     fig = go.Figure(go.Bar(x=syms, y=s["osc"].to_numpy(dtype=float), marker=dict(color=colors), name="Oscillator",
                            customdata=[[z] for z in s["zone"]],
-                           hovertemplate="%{x}: %{y:+.2f} · %{customdata[0]}<extra></extra>"))
+                           hovertemplate="%{y:+.2f} · %{customdata[0]}<extra></extra>"))      # the heading is the stock
     for col, word in (("ob_cut", "overbought cut"), ("os_cut", "oversold cut")):
         fig.add_trace(go.Scatter(x=syms, y=pd.to_numeric(s[col], errors="coerce").to_numpy(dtype=float),
                                  mode="markers", name=word.capitalize(),
                                  marker=dict(symbol="line-ew", size=10, line=dict(width=1.2, color=grid_rgba(0.45))),
-                                 customdata=[[word]] * len(syms),
-                                 hovertemplate="%{x} %{customdata[0]}: %{y:+.2f}<extra></extra>"))
+                                 customdata=[[word.capitalize()]] * len(syms),
+                                 hovertemplate="%{customdata[0]}: %{y:+.2f}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.10), line_width=0.6)
     many = len(syms) > 20
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM, show_legend=False,

@@ -95,8 +95,8 @@ METHOD_LINES = (
      "into three pillars, and the pillars averaged into one number rescaled to ±100. No weight or sign is "
      "fitted to returns."),
     ("Nirnay's polarity",
-     f"{NIRNAY_READ_SENTENCE} This is an owner decision (version 2.3.0), recorded with its evidence in "
-     "docs/research/NIRNAY_POLARITY_CHANGE.md."),
+     f"{NIRNAY_READ_SENTENCE} This is an owner decision (version 2.3.0), taken "
+     "on recorded evidence."),
     ("Measured before promoted",
      "Every claim on this page is graded by a rule written before the test. A reading is only described as "
      "directional once it passes; until then it describes what the systems see, not where the market goes."),
