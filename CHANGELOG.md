@@ -13,6 +13,13 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.7.2] — 2026-12-27
+### Fixed
+- An error or a warning has no coloured edge, like the other messages. Four kinds had kept theirs.
+- **Charts group figures as the page does.** A scale or a hover reads 1,30,000, not 130,000.
+- A chosen item in a list shows its whole name where there is room, and a message stands level in its box.
+- **The family skill** has what Samhita's pass taught.
+
 ## [2.7.1] — 2026-12-27
 ### Changed
 - The drivers chart no longer runs "top 3" over the names on a phone. The three largest are in full colour and named under it.
