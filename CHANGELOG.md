@@ -13,6 +13,12 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.9.0] — 2026-12-27
+### Changed
+- **The page list, after Samhita's.** A page's row is as wide as the fields and buttons under it; it stood 8px in from both sides.
+  The open page has a blue icon and a blue, heavier name on a soft ground, and no bar at its edge.
+  The titles of the groups stand in line with the rest of the menu.
+
 ## [2.8.0] — 2026-12-27
 ### Fixed
 - **A finger passing over a chart scrolls the page.** It zoomed the chart instead, and the page stood still. A tap shows the
