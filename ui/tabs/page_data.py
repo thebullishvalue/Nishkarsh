@@ -24,6 +24,7 @@ from ui.components import (
     _d, index_name, render_note, render_section_header, render_table_panel, window_cutoff,
 )
 from ui.copy import data_cols
+from ui import usage
 
 #: The conclusion frame's published series → their record names.
 _CONCLUSION = (("NKO", "NKO"), ("P_top_down", "Top-down"), ("P_bottom_up", "Bottom-up"),
@@ -130,6 +131,7 @@ def render_data_page() -> None:
         st.download_button(
             "Download the record (CSV)", record.reset_index().to_csv(index=False).encode("utf-8"),
             f"nishkarsh_{safe}_{pd.Timestamp.now(tz='Asia/Kolkata'):%Y%m%d}.csv", "text/csv",
+            on_click=lambda: usage.event("export", "ok", "record as CSV", rows=len(record)),
         )
 
     render_table_panel(

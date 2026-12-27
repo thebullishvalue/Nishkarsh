@@ -30,6 +30,7 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
 os.environ.setdefault("NUMBA_CACHE_DIR", os.path.join(os.path.expanduser("~"), ".cache", "nishkarsh", "numba"))
 
 import html  # noqa: E402
+import time  # noqa: E402
 import logging  # noqa: E402
 import sys  # noqa: E402
 import warnings  # noqa: E402
@@ -48,27 +49,32 @@ if str(PROJECT_ROOT) in sys.path:
     sys.path.remove(str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config import (  # noqa: E402
-    COMPANY, DEFAULT_PREDICTORS, HISTORY_YEARS, PRODUCT_NAME, TIMEFRAME_TRADING_DAYS, VERSION,
-)
-from pipeline.config import PipelineConfig  # noqa: E402
-from pipeline.inputs import InputError, sheet_content_hash  # noqa: E402
-from pipeline.run import SESSION_KEYS, run_pipeline  # noqa: E402
-from pipeline.shell import redact, refresh_freshness  # noqa: E402
-from ui.components import (  # noqa: E402
-    _d, _list, _str, asof_date, num, render_control_hint, render_header, render_kpi_strip, render_nav_brand,
-    render_outcome_grid, render_system_grid,
-    render_notice_rail, render_section_header, render_ticker, render_top_bar,
-    render_warning_box,
-)
-from ui.tabs.page_aarambh import render_aarambh_page  # noqa: E402
-from ui.tabs.page_convergence import render_convergence_page  # noqa: E402
-from ui.tabs.page_data import render_data_page  # noqa: E402
-from ui.tabs.page_nirnay import render_nirnay_page  # noqa: E402
-from ui.tabs.page_overview import read_verdict, render_overview_page  # noqa: E402
-from ui.tabs.page_precedent import render_precedent_page  # noqa: E402
-from ui.tabs.page_system import render_system_page  # noqa: E402
-from ui.theme import inject_css, one_stays, keep_view, kept_appearance, progress_bar  # noqa: E402
+import boot
+
+for attempt in boot.attempts():
+    with attempt:
+        from core.config import (  # noqa: E402
+            COMPANY, DEFAULT_PREDICTORS, HISTORY_YEARS, PRODUCT_NAME, TIMEFRAME_TRADING_DAYS, VERSION,
+        )
+        from pipeline.config import PipelineConfig  # noqa: E402
+        from pipeline.inputs import InputError, sheet_content_hash  # noqa: E402
+        from pipeline.run import SESSION_KEYS, run_pipeline  # noqa: E402
+        from pipeline.shell import redact, refresh_freshness  # noqa: E402
+        from ui.components import (  # noqa: E402
+            _d, _list, _str, asof_date, num, render_control_hint, render_header, render_kpi_strip, render_nav_brand,
+            render_outcome_grid, render_system_grid,
+            render_notice_rail, render_section_header, render_ticker, render_top_bar,
+            render_warning_box,
+        )
+        from ui.tabs.page_aarambh import render_aarambh_page  # noqa: E402
+        from ui.tabs.page_convergence import render_convergence_page  # noqa: E402
+        from ui.tabs.page_data import render_data_page  # noqa: E402
+        from ui.tabs.page_nirnay import render_nirnay_page  # noqa: E402
+        from ui.tabs.page_overview import read_verdict, render_overview_page  # noqa: E402
+        from ui.tabs.page_precedent import render_precedent_page  # noqa: E402
+        from ui.tabs.page_system import render_system_page  # noqa: E402
+        from ui import usage
+        from ui.theme import inject_css, one_stays, keep_view, kept_appearance, progress_bar  # noqa: E402
 
 SOURCES = ("Google Sheets", "Upload")
 INSTRUMENT = "NIFTY 50"
@@ -102,6 +108,10 @@ _FAVICON = (  # Tattva's exact tab icon (its cobalt ring-and-line mark), in Tatt
     "IgMyAzLTQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzNENkZFOCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZW"
     "NhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4="
 )
+
+
+#: A source's provenance (data.sources) in the log's words.
+_SERVED = {"live": "live", "cache": "cached", "stale": "stale", "fallback": "archive", "empty": "failed"}
 
 
 def _clear_derived(keep_data: bool = False) -> None:
@@ -293,6 +303,7 @@ def _resolve_inputs(df: pd.DataFrame) -> dict | str:
 
 def _run_failed(title: str, why: str, then: str = "Use Start over to load another sheet.") -> None:
     """A run that could not be made, on a page that still has its header and footer: it stood alone on an empty one."""
+    usage.event("run", "failed", once=True, why=why)
     _render_header()
     render_warning_box(title, f"{why.rstrip('. ')}. {then}")
     _render_footer()
@@ -312,6 +323,8 @@ def main() -> None:
     capture_library_output()
     route_logging(_console, names=("data", "engines", "convergence", "pipeline"))
     _console.banner(PRODUCT_NAME, VERSION, "Top-Down Forecast · Bottom-Up Breadth · One Inference")
+    usage.begin()
+    usage.view(window=st.session_state.get("tf_selected"), theme=theme_choice())
     # Read by default_chart_context: every panel's context line reads "NIFTY 50 · 6M · units".
     st.session_state["active_target"] = INSTRUMENT
     # ONE main-area progress slot, used from the first click (no sidebar spinners).
@@ -334,6 +347,7 @@ def main() -> None:
         if source == "Upload":
             up = st.file_uploader("Sheet file", type=["csv", "xlsx"])
             if up is not None and not has_data and st.button("Run Analysis", type="primary", width="stretch"):
+                since = time.perf_counter()
                 progress_bar(progress_container, 2, "Reading Uploaded Sheet", up.name)
                 try:
                     df = pd.read_csv(up) if up.name.lower().endswith(".csv") else pd.read_excel(up)
@@ -341,6 +355,8 @@ def main() -> None:
                     problem = wrong if isinstance(wrong, str) else None
                 except Exception as e:  # noqa: BLE001
                     problem = f"Could not read the file: {redact(e)}"
+                usage.event("source", "failed" if problem else "ok", "uploaded sheet", since=since, why=problem,
+                            rows=None if problem else len(df))
                 if problem:             # it was kept as the session's data, and only Start over brought Run back
                     progress_container.empty()
                 else:
@@ -363,7 +379,12 @@ def main() -> None:
                 r = None
                 if url:
                     progress_bar(progress_container, 2, "Fetching Sheet", "Google Sheets · CSV export")
+                    since = time.perf_counter()
                     r = _load_sheet(url, force=bool(ss.get("_force_next")))
+                    usage.event("source", _SERVED.get(r.provenance, "live") if r.value is not None else "failed", "sheet",
+                                since=since, rows=None if r.value is None else len(r.value),
+                                by="refresh" if refreshing else "run",
+                                why=redact(r.note or "no data") if r.value is None else None)
                 if r is None:
                     problem = "Paste a Google Sheets link (or configure one in secrets)."
                 elif r.value is None:
@@ -408,7 +429,7 @@ def main() -> None:
                                    "rail, then Run Analysis again.")
             _render_landing_page()
 
-        _hidden_pages(_cold_start)
+        _hidden_pages(_cold_start, failed=problem or "")
         return
 
     # ─── Rail, loaded: Session · Appearance ─────────────────────────────────
@@ -421,6 +442,7 @@ def main() -> None:
             "Start over", type="secondary", width="stretch",
             help="Clear this session's data and results and return to the start screen.")
         if do_restart:
+            usage.event("session", "reset", by="Start over")
             _clear_derived()
             st.rerun()
         if do_refresh:
@@ -446,6 +468,7 @@ def main() -> None:
         if result_key in cache:
             ss.update(cache.pop(result_key))
             cache[result_key] = {k: ss[k] for k in SESSION_KEYS}
+            usage.event("run", "cached", held_by="this session")
             ss["_result_key"] = result_key
         else:
             # Market data: Yahoo first, NSE archives on failure. `_sources_override` is the offline
@@ -454,7 +477,7 @@ def main() -> None:
             if sources is None:
                 from data.nse_archive import AutoSources
                 sources = AutoSources()
-            done = [0]
+            done, since = [0], time.perf_counter()
 
             def _progress(pct, title, sub=""):
                 done[0] = max(done[0], int(pct))       # monotonic, whatever the caller reports
@@ -480,6 +503,7 @@ def main() -> None:
             while len(cache) > _RESULTS_CACHE_MAX:
                 cache.pop(next(iter(cache)))
             ss["_result_key"] = result_key
+            usage.event("run", "ok", since=since, rows=len(df))
             st.rerun()
 
     _render_pages()
@@ -523,18 +547,20 @@ def _safe_render(name: str, fn) -> None:
     try:
         fn()
     except Exception as e:  # noqa: BLE001 — one page, not the app
+        usage.broken(name, e)
         render_warning_box(f"{name} could not be drawn", f"{type(e).__name__}: {e}")
 
 
 def _page_fn(title: str, render, windowed: bool):
     def _page() -> None:
-        _top_bar(_shell_context(), windowed=windowed)
-        _safe_render(title, render)
+        with usage.drawing(title):
+            _top_bar(_shell_context(), windowed=windowed)
+            _safe_render(title, render)
     _page.__name__ = f"page_{title.lower()}"
     return _page
 
 
-def _hidden_pages(render) -> None:
+def _hidden_pages(render, failed: str = "") -> None:
     """Register every page, hidden, each drawing ``render`` (the landing page).
 
     Before a run there is nothing for the pages to show, and the app used to return before
@@ -545,8 +571,9 @@ def _hidden_pages(render) -> None:
     address resolves, the stale links go, and the page the reader was on comes back after Run.
     """
     def page() -> None:
-        render()
-        _render_footer()
+        with usage.drawing("Start", failed=failed):
+            render()
+            _render_footer()
 
     st.navigation([st.Page(page, title=title, icon=icon, url_path=url, default=(i == 0))
                    for i, (_, title, icon, url, _render, _windowed) in enumerate(PAGES)],
