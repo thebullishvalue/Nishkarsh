@@ -68,7 +68,7 @@ from ui.tabs.page_nirnay import render_nirnay_page  # noqa: E402
 from ui.tabs.page_overview import read_verdict, render_overview_page  # noqa: E402
 from ui.tabs.page_precedent import render_precedent_page  # noqa: E402
 from ui.tabs.page_system import render_system_page  # noqa: E402
-from ui.theme import inject_css, keep_view, kept_appearance, progress_bar  # noqa: E402
+from ui.theme import inject_css, one_stays, keep_view, kept_appearance, progress_bar  # noqa: E402
 
 SOURCES = ("Google Sheets", "Upload")
 INSTRUMENT = "NIFTY 50"
@@ -154,7 +154,7 @@ def _render_appearance_control() -> None:
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control(
             "Appearance", list(APPEARANCES), key="theme_mode",
-            default=theme_choice(), label_visibility="collapsed",
+            on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
             help="Slate — dark, for working. Paper — light, for reading and print.",
         )
         # Mirror the widget into the DURABLE key and rerun, so the stylesheet at the top of
