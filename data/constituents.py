@@ -23,6 +23,7 @@ import pandas as pd
 import requests
 
 from core import config as _cfg
+from core.clock import now_ist
 from data import cache as _cache
 from data.circuit_breaker import constituents_circuit
 from data.sources import FetchResult
@@ -115,7 +116,7 @@ def fetch_constituents(*, force: bool = False) -> FetchResult:
                                f"{e.meta.get('source', 'live')} (cached {e.age_seconds / 60:.0f} min ago)")
     try:
         syms, source = constituents_circuit.call(_live_chain)
-        today = str(pd.Timestamp.today().date())
+        today = str(now_ist().date())
         cache.put(*key, value=syms, meta={"source": source, "as_of": today})
         return FetchResult(syms, "live", today, [], source)
     except Exception as ex:  # noqa: BLE001 — incl. CircuitBreakerError (circuit open)

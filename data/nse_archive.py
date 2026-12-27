@@ -36,6 +36,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from core.clock import now_ist
 from data.sources import FetchResult
 
 __all__ = ["bhavcopy_urls", "parse_bhavcopy", "parse_actions", "action_terms", "adjusted_ohlcv", "NSEArchiveSources",
@@ -287,7 +288,7 @@ def _day_cached(kind: str, day: pd.Timestamp, cache_dir: Path, fetch) -> pd.Data
     miss = d / f"{pd.Timestamp(day):%Y%m%d}.nofile"
     if f.exists():
         return pd.read_parquet(f)
-    if miss.exists() and pd.Timestamp(day) < pd.Timestamp.today().normalize() - pd.Timedelta(days=3):
+    if miss.exists() and pd.Timestamp(day) < now_ist().normalize() - pd.Timedelta(days=3):
         return None
     raw = fetch(day)
     if raw is None:
@@ -445,7 +446,7 @@ def fetch_constituents_nse(cache_dir: Path | None = None) -> tuple[list[tuple[st
     t = pd.read_csv(io.BytesIO(raw), dtype=str)
     t.columns = [c.strip() for c in t.columns]
     rows = [(s.strip(), i.strip()) for s, i in zip(t["Symbol"], t["ISIN Code"])]
-    as_of = str(pd.Timestamp.today().date())
+    as_of = str(now_ist().date())
     f.write_text(json.dumps({"rows": rows, "as_of": as_of}))
     return rows, as_of
 

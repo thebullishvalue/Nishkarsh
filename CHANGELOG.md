@@ -13,6 +13,15 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.9.2] — 2026-12-27
+### Fixed
+- **"Today" is India's date in the four places that took the server's**, which is a day behind from midnight to 05:30 IST: the "as of" day of
+  the Nifty 50 list from either source, how long a missing NSE file is asked for again, and the first year of history, which on 1 January
+  moved on five and a half hours late.
+- A saved snapshot says its time is UTC.
+
+---
+
 ## [2.9.1] — 2026-12-27
 ### Fixed
 - **A file or sheet that cannot be read says why on the start screen, which keeps its Run button.** The message stood alone on an empty page,

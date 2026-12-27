@@ -18,11 +18,12 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 import core.config as C
+from core.clock import now_ist
 
 
 def history_start_for(today=None, years: int = C.HISTORY_YEARS) -> str:
     """1 January of (year(today) − years) as ISO date — the window slides once a year (A2-06)."""
-    t = pd.Timestamp.today() if today is None else pd.Timestamp(today)
+    t = now_ist() if today is None else pd.Timestamp(today)
     return pd.Timestamp(year=int(t.year) - int(years), month=1, day=1).strftime("%Y-%m-%d")
 
 

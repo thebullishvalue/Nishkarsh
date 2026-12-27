@@ -139,7 +139,7 @@ def save_snapshot(directory, *, constituents=None, macro=None, ohlcv=None,
     from data.cache import encode_value
     d = Path(directory)
     d.mkdir(parents=True, exist_ok=True)
-    manifest = {"schema": SNAPSHOT_SCHEMA, "created": pd.Timestamp.now().isoformat(timespec="seconds"),
+    manifest = {"schema": SNAPSHOT_SCHEMA, "created": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
                 "components": {}}
 
     def _write(name: str, r: FetchResult | None, value: Any) -> None:
