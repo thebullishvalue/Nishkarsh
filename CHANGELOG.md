@@ -13,6 +13,14 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.10.1] — 2026-12-28
+### Fixed
+- **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and
+  each time read as a new visitor. The check is now said once, under the session `self`, and again only when its answer
+  changes.
+
+---
+
 ## [2.10.0] — 2026-12-28
 ### Added
 - **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
