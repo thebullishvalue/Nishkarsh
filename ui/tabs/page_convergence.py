@@ -18,7 +18,7 @@ Reading order — the house convention every engine page follows:
 Sign: the read (±100), its pillars and every input are + = bullish. The read's markers are
 classified at the FIXED bands (±10 no lean · ±30 moderate · ±60 strong), so a dot on any date
 means what that date's reading meant. Windowed page: the window control sits in "The Read" and
-frames every time chart here; "What Drives Today's Read" is today only.
+frames every time chart here; "What Drives the Read" is today only.
 
 ``drivers_rows`` and ``divergence_rows`` are the pure row builders (tests/test_ui_pages.py).
 """
@@ -32,10 +32,14 @@ from plotly.subplots import make_subplots
 
 from convergence.nishkarsh import COMPONENTS
 from convergence.views import PILLAR_NO_LEAN, lean_phrase
-from core.config import CONV2_TIER_MODERATE, CONV2_TIER_STRONG, CONV2_TIER_WEAK
+from convergence.verdict import _mid, p_text, read_text
+from core.config import (
+    CONV2_DIV_CALM, CONV2_DIV_EXTREME, CONV2_DIV_PERSIST, CONV2_TAU, CONV2_TIER_MODERATE, CONV2_TIER_STRONG,
+    CONV2_TIER_WEAK,
+)
 from ui.components import (
-    PILLARS, _d, _list, _str, esc, fmt, nko_side, nko_tier_of, num, pretty_date, render_chart_panel,
-    render_edge_panel, render_empty_state, render_kpi_strip, render_note, render_section_header,
+    PILLARS, _d, _list, _str, esc, fmt, nko_side, nko_tier_of, num, plural, pretty_date, render_chart_panel,
+    render_edge_panel, render_empty_state, render_kpi_strip, render_section_header,
     render_table_panel, signed, tone_of,
 )
 from ui.copy import NIRNAY_READ_SENTENCE, NKO_COMPONENT_PLAIN, NKO_PILLAR_PLAIN
@@ -47,36 +51,46 @@ from ui.theme import chart_color, chart_layout, chart_rgba, grid_rgba, panel_bg,
 #: Marker size per fixed tier (size carries strength; colour carries direction — never opacity).
 _TIER_SIZE = {"STRONG": 8, "MODERATE": 6, "WEAK": 4, "NO LEAN": 3}
 #: The agreement anatomy's four dimensions: (column, card label, base weight, what it compares).
-DIMENSIONS = (("dim_direction", "Direction", 0.30, "same sign of the two leans"),
-              ("dim_breadth", "Breadth", 0.25, "bullish breadth, top-down vs stocks"),
-              ("dim_magnitude", "Magnitude", 0.25, "strength of the two readings"),
-              ("dim_regime", "Regime", 0.20, "Aarambh's regime vs the stocks' majority"))
-_DIV_WORD = {"AARAMBH_LEADS": "Aarambh leads", "NIRNAY_LEADS": "Nirnay leads", "CONTRADICTION": "Contradiction"}
+DIMENSIONS = (("dim_direction", "Direction", 0.30, "whether the two lean the same way"),
+              ("dim_breadth", "Breadth", 0.25, "the bullish share of Aarambh's lookbacks beside that of the stocks"),
+              ("dim_magnitude", "Magnitude", 0.25, "how strong the two readings are"),
+              ("dim_regime", "Regime", 0.20, "Aarambh's regime beside that of most stocks"))
+_DIV_WORD = {"AARAMBH_LEADS": "Aarambh leads", "NIRNAY_LEADS": "Nirnay leads", "CONTRADICTION": "Opposite ways"}
 
 TOOLTIPS = {
     "agreement": (
-        "Today's agreement between Aarambh and Nirnay across four dimensions — direction, breadth, "
-        "magnitude and regime — with fixed base weights. Descriptive: it is not fitted to returns. Read "
-        "it against its own usual level, not against 50%."
+        "How fully Aarambh and Nirnay agree, on four counts with fixed weights: direction, breadth, magnitude "
+        "and regime. Nothing in it is fitted to returns. Read it against its own usual level, not against 50%."
     ),
     "consensus": (
-        "Whether the two systems lean the same way today: Bullish or Bearish when Aarambh's forecast and "
-        "Nirnay's stocks point the same way, Split when they point opposite ways or one is flat."
+        "The direction of Aarambh's forecast beside that of the stocks' average oscillator: Bullish or Bearish when "
+        "they point the same way, Split when they do not. The pillars hold more inputs than these two, so a pillar "
+        "can lean the other way."
     ),
-    "aarambh": "The top-down pillar: Aarambh's four inputs averaged, each against its own past. + = bullish.",
-    "nirnay": "The bottom-up pillar: Nirnay's five stock inputs averaged, each against its own past. + = bullish.",
+    "aarambh": "The top-down pillar: the average of Aarambh's four inputs, each against its own past. Above 0 is bullish; σ counts "
+               "standard deviations from its own average.",
+    "nirnay": "The bottom-up pillar: the average of Nirnay's five stock inputs, each against its own past. Above 0 is bullish; σ "
+              "counts standard deviations from its own average.",
     "signed": (
         "The consensus (+1 both bullish, −1 both bearish, 0 split) times the agreement ratio: the "
-        "agreement pillar's input. Its pillar is the same series standardized against its own past."
+        "agreement pillar's input. The pillar is the same series, measured against its own past."
     ),
     "ic": (
-        "Rank correlation of the agreement pillar with the Nifty's forward return over the horizon, scored "
-        "on non-overlapping windows. 0 = no skill."
+        "How well the agreement pillar ranked the Nifty's moves that followed (a rank correlation, IC), on windows "
+        "that do not overlap: 0 = not at all, +1 = perfectly."
     ),
     "lift": (
-        "Aarambh's IC on days Nirnay agrees minus its IC on days Nirnay disagrees, on non-overlapping "
-        "windows, tested one-sided. Only if it passes may Nirnay shrink Aarambh (κ below 1) on "
-        "disagreement days."
+        "Aarambh's IC on days Nirnay agrees, less its IC on days Nirnay disagrees. It passes only when chance would "
+        "rarely give as much."
+    ),
+    "lift_side": (
+        "How well Aarambh's forecast ranked the Nifty's moves that followed (a rank correlation, IC) on these days "
+        "alone, on windows that do not overlap: 0 = not at all, +1 = perfectly."
+    ),
+    "lift_mde": "The smallest lift that this many windows would show four times in five. A lift below it can be missed.",
+    "kappa": (
+        "What Aarambh's lean is multiplied by on days Nirnay disagrees: 1 leaves it as it is, and it goes below 1 only "
+        "after the lift test passes. The backtest on the Aarambh page trades that lean; the Nishkarsh read does not use it."
     ),
 }
 
@@ -86,7 +100,7 @@ def _component_label(cid, fallback="") -> str:
 
 
 def drivers_rows(k: dict) -> list[dict]:
-    """Pillars and, under each, its inputs — today's z on one scale; the top-3 drivers marked.
+    """Pillars and, under each, its inputs — the latest z on one scale; the top-3 drivers marked.
     ``[{kind: pillar|input, label, z, driver, hint}]``."""
     k = _d(k)
     comps = {_str(_d(c).get("id")): _d(c) for c in _list(k.get("components"))}
@@ -124,7 +138,7 @@ def divergence_rows(events, frame_index, window: int = 20) -> tuple[pd.DataFrame
             return f"Aarambh reads {za}σ while the stocks are calm ({zn}σ)"
         if t == "NIRNAY_LEADS":
             return f"The stocks read {zn}σ while Aarambh is calm ({za}σ)"
-        return f"Aarambh {za}σ and the stocks {zn}σ point opposite ways, repeatedly"
+        return f"Aarambh ({za}σ) and the stocks ({zn}σ) point opposite ways"
 
     tbl = pd.DataFrame({
         "Type": [_DIV_WORD.get(_str(t), _str(t, "—").replace("_", " ").title()) for t in shown["type"]],
@@ -159,11 +173,11 @@ def _read_chart(w: pd.DataFrame) -> None:
     v = pd.to_numeric(w["NKO"], errors="coerce").to_numpy(dtype=float)
     fig.add_hrect(y0=-CONV2_TIER_WEAK, y1=CONV2_TIER_WEAK, fillcolor=grid_rgba(0.05), line_width=0, row=1, col=1)
     add_sign_fill(fig, x, v, above="emerald", below="rose", alpha=0.06, row=1, col=1)
-    words = [nko_tier_of(a).title() if nko_side(a) in ("flat", "none") else
+    words = [nko_tier_of(a).capitalize() if nko_side(a) in ("flat", "none") else
              f"{nko_tier_of(a).title()} {'bullish' if nko_side(a) == 'bull' else 'bearish'}" for a in v]
     fig.add_trace(go.Scatter(x=x, y=v, mode="lines+markers", name="Nishkarsh read",
                              line=dict(color=chart_rgba("slate", 0.6), width=1.2), marker=_marker_style(v),
-                             customdata=[[signed(a, "+.0f"), wd] for a, wd in zip(v, words)],
+                             customdata=[[read_text(a), wd] for a, wd in zip(v, words)],
                              hovertemplate="%{customdata[0]} · %{customdata[1]}<extra>Read</extra>"), row=1, col=1)
     for lvl, nm in ((CONV2_TIER_MODERATE, "emerald"), (CONV2_TIER_STRONG, "emerald"),
                     (-CONV2_TIER_MODERATE, "rose"), (-CONV2_TIER_STRONG, "rose")):
@@ -179,7 +193,7 @@ def _read_chart(w: pd.DataFrame) -> None:
                                  line=dict(color=chart_color(hue), width=1.2)), row=row, col=1)
         fig.add_hline(y=0, line_color=grid_rgba(0.06), line_width=0.5, row=row, col=1)
         if y.notna().sum() == 0:
-            fig.add_annotation(text="no stock data in this window", showarrow=False, xref="x domain",
+            fig.add_annotation(text="No stock data in this window", showarrow=False, xref="x domain",
                                yref="y domain", x=0.5, y=0.5, row=row, col=1,
                                font=dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate")))
 
@@ -187,11 +201,11 @@ def _read_chart(w: pd.DataFrame) -> None:
     style_axes(fig, y_title="Read (±100)", y_range=[-100, 100], row=1, col=1)
     style_axes(fig, y_title="Top-down σ", row=2, col=1)
     style_axes(fig, y_title="Bottom-up σ", row=3, col=1)
-    render_chart_panel(fig, "convergence_read", units="read ±100 · pillar σ", window=True)
+    render_chart_panel(fig, "convergence_read", units="read ±100 · pillars in σ", window=True)
 
 
 def _drivers_chart(rows: list[dict], k: dict) -> None:
-    """Today's pillars and their ten inputs on one z scale; the three largest inputs in full colour (a "top 3" beside each bar ran over the names on a phone)."""
+    """The latest pillars and their ten inputs on one z scale; the three largest inputs in full colour (a "top 3" beside each bar ran over the names on a phone)."""
     rows = [r for r in rows if r["z"] is not None]
     labels = [(f"<b>{r['label'].upper()}</b>" if r["kind"] == "pillar" else r["label"]) for r in rows][::-1]
     vals = [r["z"] for r in rows][::-1]
@@ -204,15 +218,14 @@ def _drivers_chart(rows: list[dict], k: dict) -> None:
     span = max([abs(z) for z in vals] + [1.0]) * 1.1
     fig.add_vline(x=0, line_color=grid_rgba(0.12), line_width=0.6)
     fig.update_layout(**chart_layout(height=max(240, len(labels) * 26), show_legend=False))
-    style_axes(fig, x_title="z, + bullish", y_range=None)
+    style_axes(fig, x_title="σ, + = bullish", y_range=None)
     fig.update_xaxes(range=[-span, span])
     fig.update_yaxes(showgrid=False, zeroline=False)
     drivers = [_d(c) for c in _list(_d(k).get("drivers"))]
-    foot = ("Largest inputs today, in full colour: " + ", ".join(
-        f"{_component_label(c.get('id'), c.get('label')).lower()} {signed(c.get('z'), '+.1f')}" for c in drivers)
-        + ". Bold rows are the pillars; each is the average of the inputs under it, re-standardized."
-        if drivers else "Bold rows are the pillars; each is the average of the inputs under it, re-standardized.")
-    render_chart_panel(fig, "convergence_drivers", units="z today", windowed=False, footer=esc(foot))
+    foot = ("Largest inputs, in full colour: " + ", ".join(
+        f"{_mid(_component_label(c.get('id'), c.get('label')))} {signed(c.get('z'), '+.1f')}" for c in drivers)
+        + ". " if drivers else "") + ("Bold rows are the pillars: each is the average of the inputs under it, against its own past.")
+    render_chart_panel(fig, "convergence_drivers", units="σ on the latest date", windowed=None, footer=esc(foot))
 
 
 def _anatomy_chart(w: pd.DataFrame) -> None:
@@ -240,12 +253,12 @@ def _anatomy_chart(w: pd.DataFrame) -> None:
 def _consensus_word(c) -> tuple[str, str, str]:
     v = num(c)
     if v is None:
-        return "—", "no stock reading today", "neutral"
+        return "—", "no stock reading on this date", "neutral"
     if v > 0:
-        return "Bullish", "both systems lean bullish", "success"
+        return "Bullish", "forecast and stocks both point up", "success"
     if v < 0:
-        return "Bearish", "both systems lean bearish", "danger"
-    return "Split", "they point opposite ways, or one is flat", "neutral"
+        return "Bearish", "forecast and stocks both point down", "danger"
+    return "Split", "forecast and stocks do not point the same way", "neutral"
 
 
 def render_convergence_page() -> None:
@@ -270,8 +283,8 @@ def render_convergence_page() -> None:
     signal = _str(v.get("signal"), "NO READ")
     vt = _str(v.get("value_text"))
     if single:
-        answer = (f"Top-down only today: Nirnay has no stock data for {pretty_date(as_of)}, so there is nothing to "
-                  f"agree with — the read is Aarambh's alone ({signed(td, '+.2f')}σ)." if td is not None else
+        answer = (f"Top-down only: Nirnay has no stock data for {pretty_date(as_of)}, so there is nothing to "
+                  f"agree with and the read is Aarambh's alone ({signed(td, '+.2f')}σ)." if td is not None else
                   "There is no reading for the latest date of this run.")
     else:
         answer = (f"Aarambh's top-down pillar reads {signed(td, '+.2f')}σ and Nirnay's bottom-up "
@@ -282,44 +295,41 @@ def render_convergence_page() -> None:
     render_section_header("Convergence — Do the Systems Agree?", answer, icon="target", accent="accent")
     if not con or fr.empty:
         render_empty_state("No convergence read for this run",
-                           "Convergence needs a conclusion over time, and this run published no conclusion frame.",
+                           "Convergence compares the two systems over time, and this run finished without that history.",
                            eyebrow="Convergence")
         return
     render_kpi_strip([
         {"label": "Agreement", "value": f"{ar:.0%}" if ar is not None else "—",
-         "subtext": (f"usually {usual:.0%} · four dimensions" if usual is not None else "four dimensions"),
+         "subtext": (f"usually {usual:.0%} · on four counts" if usual is not None else "on four counts"),
          "color_class": "neutral", "tooltip": TOOLTIPS["agreement"]},
         {"label": "Consensus", "value": cword, "subtext": csub, "color_class": ctone,
          "tooltip": TOOLTIPS["consensus"]},
         {"label": "Aarambh Reads", "value": f"{signed(td, '+.2f')}σ" if td is not None else "—",
          "subtext": f"top-down · {lean_phrase(td)}" if td is not None else "no top-down reading",
-         "color_class": tone_of(td, 0.5), "tooltip": TOOLTIPS["aarambh"]},
+         "color_class": tone_of(td, PILLAR_NO_LEAN), "tooltip": TOOLTIPS["aarambh"]},
         {"label": "Nirnay Reads", "value": f"{signed(bu, '+.2f')}σ" if bu is not None else "—",
-         "subtext": f"bottom-up · {lean_phrase(bu)}" if bu is not None else "no stock data today",
-         "color_class": tone_of(bu, 0.5), "tooltip": TOOLTIPS["nirnay"]},
+         "subtext": f"bottom-up · {lean_phrase(bu)}" if bu is not None else "no stock data on this date",
+         "color_class": tone_of(bu, PILLAR_NO_LEAN), "tooltip": TOOLTIPS["nirnay"]},
         {"label": "Signed Agreement", "value": signed(sao, "+.2f"),
-         "subtext": f"agreement pillar {signed(ag, '+.2f')}σ" if ag is not None else "consensus × agreement",
-         "color_class": tone_of(ag, 0.5), "tooltip": TOOLTIPS["signed"]},
+         "subtext": f"agreement pillar {signed(ag, '+.2f')}σ" if ag is not None else "consensus times agreement",
+         "color_class": tone_of(ag, PILLAR_NO_LEAN), "tooltip": TOOLTIPS["signed"]},
         ic_card(edge, "agreement pillar", h, TOOLTIPS["ic"]),
     ], max_cols=6, key="conv-read")
 
     # ── 2 · The read and its two pillars ─────────────────────────────────
     render_section_header(
-        "The Read — Three Pillars, Averaged",
-        (f"Top: the Nishkarsh read ({vt} today), each marker classified at the fixed bands — inside ±"
-         f"{CONV2_TIER_WEAK:g} (shaded) no lean, ±{CONV2_TIER_MODERATE:g} and ±{CONV2_TIER_STRONG:g} (dotted) "
-         "moderate and strong; size grows with the band. " if vt and vt != "—" else
-         f"Top: the Nishkarsh read, each marker classified at the fixed bands (±{CONV2_TIER_WEAK:g} · "
-         f"±{CONV2_TIER_MODERATE:g} · ±{CONV2_TIER_STRONG:g}). ")
-        + f"Below: the top-down and bottom-up pillars (shaded ±{PILLAR_NO_LEAN:g}σ = no lean). + = bullish.",
+        "The Read Over Time",
+        "Top: the Nishkarsh read" + (f" ({vt} on the latest date)" if vt and vt != "—" else "")
+        + f", above 0 bullish. Inside the shaded ±{CONV2_TIER_WEAK:g} it has no lean; from ±{CONV2_TIER_MODERATE:g} it is "
+          f"moderate and from ±{CONV2_TIER_STRONG:g} strong (dotted), and the markers grow with it. Below: the top-down and "
+          f"bottom-up pillars, with no lean inside the shaded ±{PILLAR_NO_LEAN:g}σ.",
         icon="layers", accent="accent",
     )
     w = window_slice(fr) if "NKO" in fr.columns else fr.iloc[:0]
     if "NKO" not in fr.columns or pd.to_numeric(w["NKO"], errors="coerce").notna().sum() < MIN_SESSIONS:
         render_empty_state(
             "Building read history",
-            "The read is standardized against its own past, which needs a few weeks of readings in this window "
-            "before it is drawn. Widen the chart window.", eyebrow="Convergence")
+            f"Fewer than {MIN_SESSIONS} sessions with a read fall in this window. Widen the chart window.", eyebrow="Convergence")
     else:
         w = w[pd.to_numeric(w["NKO"], errors="coerce").notna()]
         _read_chart(w)
@@ -329,46 +339,46 @@ def render_convergence_page() -> None:
     drivers = [_d(c) for c in _list(k.get("drivers"))]
     lead = drivers[0] if drivers else None
     render_section_header(
-        "What Drives Today's Read",
+        "What Drives the Read",
         (_str(v.get("headline")) + (f" The largest single input is "
-                                    f"{_component_label(lead.get('id'), lead.get('label')).lower()} "
+                                    f"{_mid(_component_label(lead.get('id'), lead.get('label')))} "
                                     f"({signed(lead.get('z'), '+.1f')})." if lead else ""))
         if _str(v.get("headline")) else
-        "The three pillars and their ten inputs today, on one scale — each standardized against its own past.",
+        "The three pillars and their ten inputs on one scale, each against its own past.",
         icon="bar-chart", accent="accent",
     )
     if any(r["z"] is not None for r in rows):
         _drivers_chart(rows, k)
     else:
-        render_empty_state("No reading today", "No pillar or input has a reading for the latest date.",
+        render_empty_state("No reading", "No pillar or input has a reading for the latest date.",
                            eyebrow="Convergence")
 
     # ── 4 · Agreement anatomy ─────────────────────────────────────────────
     ad = by_date(ss.get("anatomy_df"))
     arow = ad.loc[as_of] if as_of is not None and as_of in ad.index else (ad.iloc[-1] if len(ad) else None)
     render_section_header(
-        "Agreement Anatomy — What the Agreement Is Made Of",
-        (f"Signed agreement is +1 when both systems lean bullish and −1 when both lean bearish, times how fully "
-         f"they agree ({fmt(ar, '.0%')} today); it is 0 when they split. {NIRNAY_READ_SENTENCE}"),
+        "What the Agreement Is Made Of",
+        (f"Signed agreement is +1 when forecast and stocks both point up and −1 when both point down, times how fully "
+         f"the systems agree ({fmt(ar, '.0%')} on the latest date); it is 0 when they do not point the same way. {NIRNAY_READ_SENTENCE}"),
         icon="scale", accent="accent",
     )
     if arow is None:
-        render_empty_state("No agreement anatomy",
-                           "The anatomy compares the two systems on dates both read; this run has no stock data.",
+        render_empty_state("No agreement to take apart",
+                           "The two systems are compared on dates both read, and this run has no stock data.",
                            eyebrow="Convergence")
     else:
         mean = _d(anat.get("mean"))
         render_kpi_strip([
             {"label": lab, "value": fmt(num(arow.get(col)), ".0%"),
              "subtext": f"weight {wt:.0%} · usually {fmt(num(mean.get(col)), '.0%')}",
-             "color_class": "neutral", "tooltip": f"{lab}: {what}. 1 = full agreement, 0 = no agreement."}
+             "color_class": "neutral", "tooltip": f"Compares {what}. 100% = full agreement, 0% = none."}
             for col, lab, wt, what in DIMENSIONS
         ], max_cols=4, key="conv-anatomy")
         aw = window_slice(fr[[c for c in ("SAO", "agreement_ratio") if c in fr.columns]].dropna(how="all"),
                           fr.index.max()) if {"SAO", "agreement_ratio"} & set(fr.columns) else pd.DataFrame()
         if len(aw) < MIN_SESSIONS:
-            render_empty_state("Building agreement history", "Fewer than ten sessions both systems read fall in "
-                               "this window.", eyebrow="Convergence")
+            render_empty_state("Building agreement history", f"Fewer than {MIN_SESSIONS} sessions that both systems read fall in "
+                               "this window. Widen the chart window.", eyebrow="Convergence")
         else:
             _anatomy_chart(aw)
 
@@ -381,36 +391,33 @@ def render_convergence_page() -> None:
     render_section_header(
         "Agreement Lift — Does Agreement Help Aarambh?",
         (f"Is Aarambh more accurate when Nirnay agrees than when it disagrees? Lift {signed(lv, '+.3f')} "
-         f"(one-sided p {fmt(lp, '.2f')}) — "
-         + ("passed, so Nirnay may shrink Aarambh on disagreement days" if passed else
-            "not shown, so Nirnay does not shrink Aarambh")
-         + f" (κ {fmt(kappa, '.2f')}).") if available else
-        "Is Aarambh more accurate when Nirnay agrees than when it disagrees? Not measured this run — the test "
-        "needs enough non-overlapping windows on each side, on dates both systems read.",
+         f"(p {p_text(lp)}): "
+         + ("it passes, so Aarambh's lean is shrunk on days Nirnay disagrees." if passed else
+            "not shown, so Aarambh's lean is left as it is.") + " The Nishkarsh read does not depend on it.") if available else
+        "Is Aarambh more accurate when Nirnay agrees than when it disagrees? Not measured on this run.",
         icon="crosshair", accent="accent",
     )
     if available:
         render_kpi_strip([
             {"label": "When Nirnay Agrees", "value": signed(lift.get("ic_confirm"), "+.3f"),
              "subtext": f"Aarambh's IC · {fmt(lift.get('n_confirm'), ',.0f')} windows",
-             "color_class": ic_tone(lift.get("ic_confirm"))},
+             "color_class": ic_tone(lift.get("ic_confirm")), "tooltip": TOOLTIPS["lift_side"]},
             {"label": "When It Disagrees", "value": signed(lift.get("ic_contradict"), "+.3f"),
              "subtext": f"Aarambh's IC · {fmt(lift.get('n_contradict'), ',.0f')} windows",
-             "color_class": ic_tone(lift.get("ic_contradict"))},
+             "color_class": ic_tone(lift.get("ic_contradict")), "tooltip": TOOLTIPS["lift_side"]},
             {"label": "Lift", "value": signed(lv, "+.3f"),
-             "subtext": f"one-sided p {fmt(lp, '.2f')} · {'passed' if passed else 'not passed'}",
+             "subtext": f"p {p_text(lp)} · {'passed' if passed else 'not passed'}",
              "color_class": "success" if passed else "neutral", "tooltip": TOOLTIPS["lift"]},
             {"label": "Smallest Detectable", "value": fmt(lift.get("mde"), ".2f"),
-             "subtext": "lift this sample could confirm (80% power)", "color_class": "neutral"},
-            {"label": "κ Applied", "value": fmt(kappa, ".2f"),
-             "subtext": ("Intelligence on · below 1 only after a pass" if con.get("kappa_enabled") is True
-                         else "Intelligence off · Aarambh unchanged"),
-             "color_class": "info"},
+             "subtext": "the least lift this history could show", "color_class": "neutral", "tooltip": TOOLTIPS["lift_mde"]},
+            {"label": "Shrink Factor", "value": fmt(kappa, ".2f"),
+             "subtext": ("Aarambh's lean is unchanged" if kappa is None or kappa >= 1 else "on days Nirnay disagrees"),
+             "color_class": "info", "tooltip": TOOLTIPS["kappa"]},
         ], max_cols=5, key="conv-lift")
     else:
         render_empty_state("Not yet measured",
-                           "The lift test compares Aarambh's accuracy on agreeing and disagreeing days, and needs "
-                           "enough of each on dates both systems read.", eyebrow="Convergence")
+                           "The test needs enough windows of each kind, days Nirnay agrees and days it disagrees, on dates "
+                           "both systems read.", eyebrow="Convergence")
 
     # ── 6 · Walk-forward edge of the agreement pillar ───────────────────
     ic = num(_d(edge).get("ic"))
@@ -418,10 +425,10 @@ def render_convergence_page() -> None:
     render_section_header(
         "Walk-Forward Edge",
         f"When the agreement pillar leaned one way, did the Nifty move that way over the next {h} sessions? "
-        + (f"On {int(num(_d(edge).get('n')) or 0):,} non-overlapping windows its IC is {signed(ic, '+.3f')}"
-           + (f", positive in {pos} of {nb} periods." if nb else ".") if ic is not None else
-           "Not graded yet — it needs enough dates both systems read.")
-        + " Graded exactly as the two other pillars are.",
+        + (f"On {plural(_d(edge).get('n'), 'window')} that do not overlap its IC is {signed(ic, '+.3f')}"
+           + (f", positive in {pos} of {nb} years." if nb else ".") if ic is not None else
+           "Not graded yet.")
+        + " It is graded just as the other two pillars are.",
         icon="trending", accent="accent",
     )
     render_edge_panel(edge, "agreement", what="the agreement pillar")
@@ -431,16 +438,20 @@ def render_convergence_page() -> None:
     tbl, n_recent = divergence_rows(ss.get("conclusion_events"), fr.index, win)
     render_section_header(
         "Divergences",
-        "Sessions where the systems pointed opposite ways, or one read strongly while the other was calm — "
-        + (f"{n_recent} in the last {win} sessions." if n_recent else f"no events in the last {win} sessions.")
-        + " The Overview counts the recent ones as a standing risk.",
+        "Sessions on which the systems kept pointing opposite ways, or one read strongly while the other was calm: "
+        + (f"{n_recent} of the last {win} sessions." if n_recent else f"not once in the last {win} sessions.")
+        + " The Overview names the recent ones as a risk.",
         icon="alert-triangle", accent="amber",
     )
     if tbl.empty:
-        render_note("No divergence events: wherever both systems read, they did not point opposite ways.")
+        render_empty_state("No divergences", "On no session of this run did one system read strongly while the other was calm, "
+                           "or the two keep pointing opposite ways.", eyebrow="Convergence")
     else:
         render_table_panel(
-            tbl, "convergence-divergences", index_label="Date", windowed=False, max_height=420,
-            units=(f"{n_recent} in the last {win} sessions" if n_recent else
-                   f"no events in the last {win} sessions — most recent shown"),
-            sign_color_cols={"Aarambh", "Nirnay"}, col_labels={"Aarambh": "Aarambh z", "Nirnay": "Nirnay z"})
+            tbl, "convergence-divergences", index_label="Date", windowed=None, max_height=420,
+            units=((f"{n_recent} of the last {win} sessions" + (f", newest {len(tbl)} shown" if n_recent > len(tbl) else "")) if n_recent else
+                   f"not once in the last {win} sessions, so the most recent before them"),
+            sign_color_cols={"Aarambh", "Nirnay"},
+            footer=esc(f"Readings are in σ, against each system's own past; above 0 is bullish. Strongly is ±{CONV2_DIV_EXTREME:g}σ or more. Calm is "
+                       f"inside ±{CONV2_TAU:g}σ for the stocks and ±{CONV2_DIV_CALM:g}σ for Aarambh. Persistent: it held on at least "
+                       f"{CONV2_DIV_PERSIST[0]} of the {CONV2_DIV_PERSIST[1]} sessions up to that date."))

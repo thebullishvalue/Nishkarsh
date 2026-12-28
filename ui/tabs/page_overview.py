@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from convergence.views import NET_NO_LEAN, PILLAR_NO_LEAN
+from core.config import CONV2_TIER_WEAK
 from ui.components import (
     _d, _str, fmt, num, pretty_date, render_empty_state, render_hero_card, render_kpi_strip, render_section_header, signed,
     tone_of,
@@ -32,9 +34,9 @@ def kpi_items(v: dict) -> list[dict]:
     tier = _str(k.get("tier") or v.get("tier"))
     vt = _str(k.get("value_text") or v.get("value_text"), "—")
     if tier in ("STRONG", "MODERATE", "WEAK"):
-        read_sub = f"{tier.lower()} tier · {vt}"
+        read_sub = f"{tier.lower()} · {vt}"
     elif tier == "NO LEAN":
-        read_sub = f"inside ±10 · {vt}"
+        read_sub = f"inside ±{CONV2_TIER_WEAK:g} · {vt}"
     else:
         read_sub = "no reading for the latest date"
     pct = num(k.get("strength_percentile"))
@@ -62,11 +64,11 @@ def kpi_items(v: dict) -> list[dict]:
          "subtext": f"{chip} · ± {se:.3f}" if se is not None else chip,
          "color_class": "info"},
         {"label": "Nirnay Net Breadth", "value": f"{signed(net, '+.0f')} pts" if net is not None else "—",
-         "subtext": breadth_sub, "color_class": tone_of(net, 10.0)},
+         "subtext": breadth_sub, "color_class": tone_of(net, NET_NO_LEAN)},
         {"label": "Top-Down Pillar", "value": f"{signed(td, '+.2f')}σ" if td is not None else "—",
-         "subtext": "Aarambh's forecast, standardized", "color_class": tone_of(td, 0.5)},
+         "subtext": "Aarambh, against its own past", "color_class": tone_of(td, PILLAR_NO_LEAN)},
         {"label": "Engine Agreement", "value": fmt(ar, ".0%") if ar is not None else "—",
-         "subtext": ("Aarambh × Nirnay, four dimensions" if ar is not None else "no stock data on the read's date"),
+         "subtext": ("Aarambh with Nirnay, on four counts" if ar is not None else "no stock data on the read's date"),
          "color_class": "neutral"},
     ]
 
@@ -86,13 +88,13 @@ def read_verdict() -> dict:
 def render_overview_page() -> None:
     v = read_verdict()
     if not _d(st.session_state.get("conclusion")):
-        render_empty_state("No read for this run", "The run produced no conclusion to read.", eyebrow="Overview")
+        render_empty_state("No read for this run", "The run finished without a reading.", eyebrow="Overview")
         return
     render_kpi_strip(kpi_items(v), max_cols=6)
     render_section_header(
         "Inference Chain",
-        "One reading from three pillars — Aarambh's top-down forecast, Nirnay's bottom-up breadth and "
-        "their agreement — each standardized against its own past. The read is their average; its "
+        "One reading from three pillars, each measured against its own past: Aarambh's top-down forecast, Nirnay's "
+        "bottom-up breadth and their agreement. The read is their average, against its own past again; its "
         "walk-forward edge says how far to trust it, and the weakest link is named.",
         icon="target", accent="accent",
     )

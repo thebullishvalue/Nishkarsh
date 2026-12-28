@@ -253,13 +253,13 @@ def test_verdict_real_reading_example():
     v = _hero("UNPROVEN", -48.0, prec=prec)
     assert v["signal"] == "BEARISH" and v["value_text"] == "−48" and v["strength"] == "MODERATE · −48"
     assert v["tier"] == "MODERATE" and v["direction"] == "BEARISH" and not v["call"] and v["signal_class"] == "bear"
-    assert v["headline"] == ("Driven by broad weakness in the Nifty's stocks (bottom-up −2.1), led by stock cut "
+    assert v["headline"] == ("Driven by the Nifty's stocks, weaker than usual (bottom-up −2.1), led by stock cut "
                              "crossings (−2.3); Aarambh's top-down view disagrees mildly (+0.8).")
     assert v["strength_sub"] == "stronger than 85% of past readings · bearish for 12 sessions"
-    assert v["precedent"]["text"] == ("In 10 past moments like today, the Nifty rose 4 times over the next 10 "
+    assert v["precedent"]["text"] == ("In 10 past moments like this one, the Nifty rose 4 times over the next 10 "
                                       "sessions (usually 56%) — median −0.8%; not significant (p 0.34).")
     assert not v["precedent"]["votes"] and v["status_label"] == "Unproven"
-    assert v["limit"] == ("Limited by its track record: walk-forward IC +0.034 over 138 periods (p 0.35) — it "
+    assert v["limit"] == ("Limited by its track record: walk-forward IC +0.034 over 138 windows (p 0.35) — it "
                           "describes what the systems see, not where the Nifty goes.")
     assert v["trust"]["chip"] == "MARGINAL" and v["binding"] == "edge"
     gates = {g["name"]: g for g in v["gates"]}
@@ -273,7 +273,7 @@ def test_verdict_real_reading_example():
     assert sig["precedent"]["votes"] and sig["precedent"]["state"] == "confirm"
     assert sig["gates"][4]["label"] == "precedent agrees" and sig["gates"][4]["tone"] == "long"
     single = _hero("UNPROVEN", 22.0, two=False, pillars=PILLAR_SETS[2])
-    assert single["signal"] == "LEANS BULLISH" and single["headline"].startswith("Top-down only today")
+    assert single["signal"] == "LEANS BULLISH" and single["headline"].startswith("Top-down only: Nirnay has no stock data")
     assert single["gates"][1]["label"] == "no stock data"
     assert single["kpi"]["pillar_weights"] == {"top_down": 1.0, "bottom_up": 0.0, "agreement": 0.0}
     agree = _hero("UNPROVEN", 70.0, pillars=PILLAR_SETS[1])
@@ -281,7 +281,7 @@ def test_verdict_real_reading_example():
     assert agree["headline"].startswith("Driven by Aarambh's top-down view leaning up (top-down +1.2)")
     assert agree["headline"].endswith("the stocks agree mildly (+0.9).")
     flat = _hero("UNPROVEN", 4.0)
-    assert flat["signal"] == "NO LEAN" and flat["headline"].startswith("The pillars roughly cancel")
+    assert flat["signal"] == "NO LEAN" and flat["headline"].startswith("The pillars' average is close to its usual level")
 
 
 def test_verdict_missing_and_poisoned():

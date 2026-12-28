@@ -32,12 +32,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from convergence.system_views import system_edges
-from core.config import BACKTEST_REFERENCE_BPS, CONV2_ZMIN_PERIODS, EDGE_ALPHA, NIRNAY_POLARITY
+from convergence.verdict import p_text
+from core.config import BACKTEST_REFERENCE_BPS, CONV2_ZMIN_PERIODS, EDGE_ALPHA, EDGE_TRADEABLE_T, NIRNAY_POLARITY
 from pipeline.shell import SOURCE_NAMES, redact
 from ui.components import (
-    PILLARS, _d, _glue, _list, _str, default_chart_context, edge_periods, edge_status_code, edge_tier, esc, fmt,
+    IC_HELP, PILLARS, _d, _glue, _list, _str, default_chart_context, edge_periods, edge_status_code, edge_tier, esc, fmt,
     is_synthetic, num, panel, plural, pretty_date, render_chart_panel, render_chip, render_empty_state,
-    render_kpi_strip, render_note, render_section_header, render_sub_header, render_table_panel, signed,
+    render_kpi_strip, render_section_header, render_sub_header, render_table_panel, signed,
 )
 from ui.copy import GLOSSARY, LEVELS_TAG, METHOD_LINES, NIRNAY_READ_SENTENCE, NKO_PILLAR_PLAIN
 from ui.palette import UI_CHART_HEIGHT_MEDIUM
@@ -51,24 +52,19 @@ _READ_STATUS = {"VALIDATED": ("Validated", "success"), "UNPROVEN": ("Unproven", 
 
 # ── tooltips: the glossary, where its numbers appear ──────────────────────────
 TOOLTIPS = {
-    "ic": f"Accuracy (IC): {_GLOSS['Accuracy (IC)']} Scored on non-overlapping windows; ± is one standard "
-          "error — how much of the number is sampling noise.",
-    "p": f"p-value: {_GLOSS['p-value']} One-sided here (the claim is that the read points the right way).",
-    "mde": f"Smallest detectable: {_GLOSS['Smallest detectable']} A true IC below this would most likely go "
-           "unnoticed on this much history.",
-    "hac": f"HAC t: {_GLOSS['HAC t']} Uses every day's rank IC rather than one window per horizon.",
-    "periods": "Calendar years scored separately. A durable edge is positive in most years, not large in one.",
-    "windows": f"One scored window per horizon, no two overlapping, on dates both systems ran. Single-system: "
-               f"{_GLOSS['Single-system']}",
-    "train": f"Each refit trains only on rows before its forecasts and leaves a purge gap, so no forecast sees "
-             f"its own outcome. Causal: {_GLOSS['Causal']}",
-    "pillars": f"Pillar: {_GLOSS['Pillar']} The read is the plain average of the three, rescaled to ±100.",
-    "standardize": f"Each input is a z-score against its own earlier values only. Causal: {_GLOSS['Causal']}",
-    "two_system": f"Single-system: {_GLOSS['Single-system']}",
-    "weights": "Fixed equal weights, never fitted to returns — nothing about the read is tuned to the outcome "
-               "it is graded on. On a single-system date only the top-down pillar counts.",
-    "cuts": "Each stock's oversold and overbought cuts adapt to its own oscillator history; the card shows the "
-            "median across today's live stocks.",
+    "p": f"{_GLOSS['p-value']}",
+    "mde": f"{_GLOSS['Smallest detectable']} A smaller one could be there and go unseen.",
+    "hac": f"{_GLOSS['t-statistic']} It uses every session, not one window in each stretch.",
+    "periods": "Each calendar year scored by itself. An edge that lasts is positive in most years, not large in one.",
+    "windows": "Stretches of history that have been scored, with no overlap, on dates both systems ran.",
+    "train": "Each fit learns only from sessions whose outcome was already known, so no forecast sees its own.",
+    "pillars": "A pillar is the average of its inputs, each against its own past. The read is the plain average of the three, "
+               "against its own past, on a scale of −100 to +100.",
+    "standardize": "Each input is measured in standard deviations from the average of its own earlier values, never of later ones.",
+    "two_system": "Dates on which Aarambh and Nirnay both had a reading. On the others only the top-down pillar counts, and they are "
+                  "left out of the grading.",
+    "weights": "Equal and fixed, never fitted to returns. On a date without stock data only the top-down pillar counts.",
+    "cuts": "Each stock is judged against cuts of its own, which move with its history. The card shows the median stock's.",
     "polarity": f"{NIRNAY_READ_SENTENCE} An owner decision (version 2.3.0), taken on "
                 "recorded evidence.",
 }
@@ -80,7 +76,7 @@ TOOLTIPS = {
 
 def _ic_num(e: dict) -> str:
     e = _d(e)
-    return f"IC {signed(e.get('ic'), '+.3f')} · p {fmt(e.get('p'), '.2f')} · {plural(e.get('n'), 'period')}"
+    return f"IC {signed(e.get('ic'), '+.3f')} · p {p_text(e.get('p'))} · {plural(e.get('n'), 'window')}"
 
 
 def _ref_cost(bt: dict) -> dict:
@@ -103,16 +99,16 @@ def build_ledger_rows(conclusion, precedent=None) -> list[dict]:
     status = status if status in _READ_STATUS else "INSUFFICIENT_DATA"
     rows.append({"id": "L-13", "claim": "The Nishkarsh read anticipates the Nifty", "status": _READ_STATUS[status],
                  "number": _ic_num(k.get("evidence")),
-                 "meaning": {"VALIDATED": f"Its readings have lined up with the next {h} days, clearing its "
-                                          "pre-registered bar.",
+                 "meaning": {"VALIDATED": f"Its readings have lined up with the next {h} sessions, clearing the "
+                                          "bar set before the test.",
                              "UNPROVEN": "Not yet: its accuracy is too small or too inconsistent to tell from luck.",
                              "INSUFFICIENT_DATA": "Too little history with both systems running to measure."}[status]})
 
     pic = _d(k.get("pillar_ic"))
-    rows.append({"id": "", "claim": "Its three pillars on their own", "status": ("Context", "neutral"),
+    rows.append({"id": "", "claim": "Its three pillars by themselves", "status": ("Context", "neutral"),
                  "number": " · ".join(f"{NKO_PILLAR_PLAIN[p][0].lower()} {signed(_d(pic.get(p)).get('ic'), '+.3f')}"
                                       for p in PILLARS),
-                 "meaning": "Measured on the same periods for context; they decide nothing."})
+                 "meaning": "Measured on the same windows, for context; they decide nothing."})
 
     osc = _d(con.get("oscillator"))
     o_status = _str(osc.get("status")).upper()
@@ -127,35 +123,34 @@ def build_ledger_rows(conclusion, precedent=None) -> list[dict]:
                  "status": {"PROVEN": ("Proven", "success"), "NOT_PROVEN": ("Not proven", "warning"),
                             "INVERTED": ("Wrong way", "danger"), "INSUFFICIENT": ("Not enough data", "neutral")}[code],
                  "number": _ic_num(e),
-                 "meaning": {"PROVEN": f"Its direction has matched the next {h} days more often than chance.",
-                             "NOT_PROVEN": "Its direction has not matched the market often enough to rule out luck.",
-                             "INVERTED": "It has pointed the wrong way more often than chance.",
+                 "meaning": {"PROVEN": f"It has lined up with the next {h} sessions by more than chance.",
+                             "NOT_PROVEN": "It has not lined up with the market closely enough to rule out luck.",
+                             "INVERTED": "It has pointed the wrong way by more than chance.",
                              "INSUFFICIENT": "Not enough history to judge it."}[code]})
 
-    lift, oos = _d(con.get("lift")), _d(con.get("oos"))
+    lift = _d(con.get("lift"))
     if lift.get("available") is not True:
         ls = ("Not enough data", "neutral")
     else:
         ls = ("Passed", "success") if lift.get("passed") is True else ("Not proven", "warning")
     rows.append({"id": "L-05", "claim": "Agreement makes Aarambh more accurate", "status": ls,
-                 "number": f"lift {signed(lift.get('lift'), '+.3f')} · p {fmt(lift.get('p_one_sided'), '.2f')} · "
-                           f"out-of-sample {signed(oos.get('ic_C'), '+.3f')} vs {signed(oos.get('ic_A'), '+.3f')}",
+                 "number": f"lift {signed(lift.get('lift'), '+.3f')} · p {p_text(lift.get('p_one_sided'))}",
                  "meaning": ("Aarambh has been more accurate on days Nirnay agrees, by more than chance."
                              if ls[0] == "Passed" else
                              "Aarambh has not been reliably more accurate on days Nirnay agrees."
-                             if ls[0] == "Not proven" else "Too few periods on each side to test it.")})
+                             if ls[0] == "Not proven" else "Too few windows on each side to test it.")})
 
     bt = _d(con.get("backtest"))
     ref = _ref_cost(bt)
     tradeable = _str(_d(con.get("trust")).get("tier")) == "TRADEABLE_EDGE"
-    rows.append({"id": "L-04", "claim": "Trading Aarambh's forecast survives costs",
+    rows.append({"id": "L-04", "claim": "Trading Aarambh's lean earns more than it costs",
                  "status": ("Tradeable", "success") if tradeable else
                  (("Not tradeable", "warning") if ref else ("Not enough data", "neutral")),
                  "number": f"net Sharpe {signed(ref.get('net_sharpe'))} · t {signed(ref.get('t'))} at "
                            f"{BACKTEST_REFERENCE_BPS:g} bps",
-                 "meaning": (f"Net of {BACKTEST_REFERENCE_BPS:g} bps a trade, positioning on it has earned a "
-                             "significant return." if tradeable else
-                             f"Net of {BACKTEST_REFERENCE_BPS:g} bps a trade, positioning on it has not earned a "
+                 "meaning": (f"Net of {BACKTEST_REFERENCE_BPS:g} bps a trade, it has earned more than luck "
+                             "would explain." if tradeable else
+                             f"Net of {BACKTEST_REFERENCE_BPS:g} bps a trade, it has not earned a "
                              "reliable return.")})
 
     ph = _d(_d(precedent).get("hero"))
@@ -166,8 +161,8 @@ def build_ledger_rows(conclusion, precedent=None) -> list[dict]:
         sig = p is not None and p < EDGE_ALPHA
         ps = ("Significant", "success") if sig else ("Descriptive", "neutral")
         pnum = (f"{int(round(pos / 100 * n))} of {int(n)} rose vs {fmt(u, '.0f', suffix='%')} usually · "
-                f"p {fmt(p, '.2f')}")
-    rows.append({"id": "L-10", "claim": "Past moments like today point the way", "status": ps, "number": pnum,
+                f"p {p_text(p)}")
+    rows.append({"id": "L-10", "claim": "Past moments like this one point the way", "status": ps, "number": pnum,
                  "meaning": ("These moments' outcomes differ from the usual by more than chance." if ps[0] == "Significant"
                              else "A small sample; their outcomes are description, not evidence.")})
     return rows
@@ -194,12 +189,12 @@ def ledger_html(rows: list[dict]) -> str:
 _IN_PROSE = {"read": "the read", "top_down": "the top-down pillar", "bottom_up": "the bottom-up pillar",
              "agreement": "the agreement pillar", "oscillator": "signed agreement", "aarambh": "Aarambh's forecast"}
 _EDGE_ROWS = (
-    ("read", "Nishkarsh read (L-13)", "the read — mean of the three pillars", "accent"),
+    ("read", "Nishkarsh read (L-13)", "the average of the three pillars", "accent"),
     ("top_down", "Top-down pillar", "forecast · extension · lookback breadth · crossings", "violet"),
     ("bottom_up", "Bottom-up pillar", "the stocks' oscillator, zones, regimes, odds, crossings", "cyan"),
-    ("agreement", "Agreement pillar", "signed agreement, standardized", "slate"),
-    ("oscillator", "Signed agreement (L-12)", "the agreement oscillator on its own, every date", None),
-    ("aarambh", "Aarambh forecast (L-03)", "the ensemble's forecast, every date", None),
+    ("agreement", "Agreement pillar", "signed agreement, against its own past", "slate"),
+    ("oscillator", "Signed agreement (L-12)", "the same series as it stands, every date", None),
+    ("aarambh", "Aarambh forecast (L-03)", "the four models' forecast, every date", None),
 )
 
 
@@ -212,10 +207,10 @@ def edge_table_rows(edges: dict) -> list[dict]:
         pos, nb = edge_periods(e)
         out.append({"Engine": name, "Graded": what,
                     "IC": signed(ic, "+.3f") if ic is not None else "—",
-                    "± SE": f"{se:.3f}" if se is not None else "—",
+                    "Standard error": f"± {se:.3f}" if se is not None else "—",
                     "Windows": int(num(e.get("n")) or 0) if ic is not None else 0,
-                    "Periods +": f"{pos}/{nb}" if nb else "—",
-                    "Read": edge_tier(ic)[1]})
+                    "Positive years": f"{pos}/{nb}" if nb else "—",
+                    "Grade": edge_tier(ic)[1]})
     return out
 
 
@@ -239,7 +234,7 @@ def _edge_bars(edges: dict) -> go.Figure | None:
                              hovertemplate="%{fullData.name}: %{customdata[0]}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.10), line_width=0.6)
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM), barmode="group")
-    style_axes(fig, y_title="IC per period")
+    style_axes(fig, y_title="IC in the year")
     fig.update_xaxes(type="category", categoryorder="category ascending")
     return fig
 
@@ -252,25 +247,28 @@ def _read_grade_items(con: dict, read_edge: dict, h: int) -> list[dict]:
     pos, nb = edge_periods(read_edge)
     n = int(num(read_edge.get("n")) or 0)
     return [
-        {"label": "Read Edge (IC)", "value": signed(ic, "+.3f"),
-         "subtext": f"{chip.title()} · ± {se:.3f} (1 SE)" if se is not None else chip.title(),
+        {"label": "Walk-Forward IC", "value": signed(ic, "+.3f"),
+         "subtext": f"{chip.capitalize()} · ± {se:.3f}" if se is not None else chip.capitalize(),
          "color_class": {"solid": "success", "modest": "success", "marginal": "warning",
-                         "no_edge": "danger"}.get(tier, "neutral"), "tooltip": TOOLTIPS["ic"]},
-        {"label": "p-Value", "value": fmt(p, ".2f"), "subtext": f"one-sided · evidence below {EDGE_ALPHA:g}",
+                         "no_edge": "danger"}.get(tier, "neutral"), "tooltip": IC_HELP},
+        {"label": "p-Value", "value": p_text(p), "subtext": f"evidence when below {EDGE_ALPHA:g}",
          "color_class": "success" if p is not None and p < EDGE_ALPHA else "neutral", "tooltip": TOOLTIPS["p"]},
-        {"label": "Min Detectable", "value": fmt(ev.get("mde"), ".2f"),
-         "subtext": f"the least IC {plural(n, 'window')} can confirm", "color_class": "neutral",
+        {"label": "Smallest Detectable", "value": fmt(ev.get("mde"), ".2f"),
+         "subtext": f"the least IC {plural(n, 'window')} could show", "color_class": "neutral",
          "tooltip": TOOLTIPS["mde"]},
-        {"label": "HAC t", "value": signed(ev.get("hac_t"), "+.2f"), "subtext": "every day, corrected for overlap",
+        {"label": "t-Statistic", "value": signed(ev.get("hac_t"), "+.2f"), "subtext": "every session, corrected for overlap",
          "color_class": "neutral", "tooltip": TOOLTIPS["hac"]},
-        {"label": "Positive Periods", "value": f"{pos}/{nb}" if nb else "—",
-         "subtext": "calendar years with IC above zero",
-         "color_class": ("success" if nb and pos > nb * 0.6 else "warning" if nb and pos >= nb * 0.5
-                         else "danger" if nb else "neutral"), "tooltip": TOOLTIPS["periods"]},
+        {"label": "Positive Years", "value": f"{pos}/{nb}" if nb else "—",
+         "subtext": "calendar years with an IC above zero", "color_class": "neutral",
+         "tooltip": TOOLTIPS["periods"]},
         {"label": "Windows Scored", "value": f"{n:,}" if n else "—",
-         "subtext": f"one per {h} sessions, both systems running", "color_class": "neutral",
+         "subtext": f"{h} sessions each, no overlap", "color_class": "neutral",
          "tooltip": TOOLTIPS["windows"]},
     ]
+
+
+_GRADE = {"solid": "a solid edge", "modest": "a modest edge", "marginal": "a marginal edge", "no_edge": "no edge",
+          "uncalibrated": "no grade"}
 
 
 def _render_edges(con: dict, edges: dict, h: int) -> None:
@@ -281,36 +279,34 @@ def _render_edges(con: dict, edges: dict, h: int) -> None:
     if graded:
         lo, hi = min(graded, key=lambda t: t[1]), max(graded, key=lambda t: t[1])
         ric = num(read.get("ic"))
-        lead = (f"The read itself is {edge_tier(ric)[1].lower()} (IC {signed(ric, '+.3f')}"
+        lead = (f"The read itself has {_GRADE[edge_tier(ric)[0]]} (IC {signed(ric, '+.3f')}"
                 + (f" ± {num(read.get('se')):.3f}" if num(read.get("se")) is not None else "")
                 + f" over {plural(read.get('n'), 'window')}); " if ric is not None else
-                "The read itself has too little two-system history to grade; ")
-        spread = (f"the {len(graded)} graded parts range from {signed(lo[1], '+.3f')} ({lo[0]}) to "
+                "The read itself has too few windows to grade; ")
+        spread = (f"the {len(graded)} graded series range from {signed(lo[1], '+.3f')} ({lo[0]}) to "
                   f"{signed(hi[1], '+.3f')} ({hi[0]})." if len(graded) > 1 else
                   f"only {lo[0]} has a graded edge ({signed(lo[1], '+.3f')}).")
-        desc = (f"Each part's lean against the Nifty's next {h} sessions, on non-overlapping windows — the same "
-                f"grading every engine page shows for itself. {lead}{spread}")
+        desc = (f"How well each part ranked the Nifty's moves over the next {h} sessions, graded as on its own page. "
+                f"{lead}{spread}")
     else:
-        desc = (f"Each part's lean against the Nifty's next {h} sessions, on non-overlapping windows — nothing has "
-                "enough scored history to grade yet.")
+        desc = (f"How well each part ranked the Nifty's moves over the next {h} sessions. Nothing has enough scored history "
+                "to grade yet.")
     render_section_header("Walk-Forward Edge — Every Engine", desc, icon="trending", accent="accent")
     if not graded:
         render_empty_state("Nothing graded yet",
-                           "The walk-forward edges need roughly a year of history past each engine's warm-up "
-                           "before a non-overlapping read exists.", eyebrow="System")
+                           "Each part needs more finished windows before it can be graded.", eyebrow="System")
         return
+    se = num(read.get("se"))
     if num(read.get("ic")) is not None:
         render_kpi_strip(_read_grade_items(con, read, h), max_cols=6, key="system-read")
-    render_table_panel(pd.DataFrame(rows), "system-edges", units=f"non-overlapping {h}d IC", windowed=False,
-                       label_col="Engine", max_height=320)
+    render_table_panel(pd.DataFrame(rows), "system-edges", units=f"IC on windows of {h} sessions", windowed=False,
+                       label_col="Engine", max_height=320,
+                       footer=esc("An IC within two standard errors of zero is within noise."
+                                  + (f" For the read that is ±{2 * se:.3f}." if se is not None else "")))
     fig = _edge_bars(edges)
     if fig is not None:
         render_chart_panel(fig, "system-edge-blocks", units="IC per calendar year, the read and its pillars",
-                           windowed=False)
-    se = num(read.get("se"))
-    render_note("A durable edge is positive in most periods, not large in one."
-                + (f" With {plural(read.get('n'), 'non-overlapping window')} the read's 1-SE band is "
-                   f"±{se:.3f} — read every IC above against it." if se is not None else ""))
+                           windowed=False, footer=esc("An edge that lasts is positive in most years, not large in one."))
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -326,20 +322,19 @@ def _aarambh_items(rr: dict, rc: dict, forward: bool, h: int) -> list[dict]:
         {"label": "Mode", "value": "Forward" if forward else "Levels",
          "subtext": f"forecasts the next {h} sessions" if forward else LEVELS_TAG,
          "color_class": "neutral" if forward else "warning",
-         "tooltip": ("Forward: Aarambh forecasts the Nifty's return over the next sessions, and that forecast is "
-                     "what is graded. Levels: it fits the sheet's level as valuation context only.")},
+         "tooltip": ("Forward: Aarambh forecasts how far the Nifty's valuation will move over the next sessions, and the forecast is "
+                     "graded against the Nifty itself. Levels: it only reads how high the valuation stands.")},
         {"label": "Training Window",
          "value": f"{lo:,.0f} to {hi:,.0f}" if lo is not None and hi is not None else "—",
-         "subtext": f"rows per fit · refit every {fmt(wf.get('refit'), '.0f')} sessions",
+         "subtext": f"sessions in each fit · a new fit every {fmt(wf.get('refit'), '.0f')}",
          "color_class": "neutral", "tooltip": TOOLTIPS["train"]},
-        {"label": "Ensemble", "value": "4 models", "subtext": "Ridge · Huber · ElasticNet · PCA-OLS, equal weights",
+        {"label": "Models", "value": "4", "subtext": "Ridge · Huber · ElasticNet · PCA-OLS, equal weights",
          "color_class": "neutral",
-         "tooltip": "The forecast is the equal-weight mean of the members that fit at each refit; nothing weights "
-                    "them by past accuracy."},
+         "tooltip": "The forecast is the plain average of the four. No model counts for more because it did better before."},
         {"label": "Inputs", "value": f"{len(feats)}" if feats else "—", "subtext": "series from your sheet",
          "color_class": "neutral", "tooltip": ", ".join(feats) if feats else ""},
         {"label": "Forecasts Since", "value": pretty_date(a.get("first_valid")),
-         "subtext": "the first out-of-sample forecast", "color_class": "neutral"},
+         "subtext": "the first made before its outcome was known", "color_class": "neutral"},
     ]
 
 
@@ -353,16 +348,16 @@ def _nirnay_items(rr: dict) -> list[dict]:
     os_c, ob_c = num(n.get("os_cut_median_live")), num(n.get("ob_cut_median_live"))
     trend = NIRNAY_POLARITY == "trend"
     return [
-        {"label": "Stocks Analysed", "value": f"{an:.0f}/{req:.0f}" if an is not None and req else "—",
-         "subtext": "all fetched" if not failed else f"{plural(failed, 'stock')} failed",
+        {"label": "Stocks Read", "value": f"{an:.0f}/{req:.0f}" if an is not None and req else "—",
+         "subtext": "every stock on the list" if not failed else f"{plural(failed, 'stock')} could not be read",
          "color_class": "neutral" if not failed else "warning"},
         {"label": "History", "value": f"{num(n.get('trading_days')):,.0f}" if num(n.get("trading_days")) else "—",
-         "subtext": (f"trading days · {pretty_date(span[0])} – {pretty_date(span[1])}" if len(span) == 2
-                     else "trading days"), "color_class": "neutral"},
-        {"label": "Live Today", "value": f"{live:.0f}/{uni:.0f}" if live is not None and uni else "—",
+         "subtext": (f"sessions · {pretty_date(span[0])} – {pretty_date(span[1])}" if len(span) == 2
+                     else "sessions"), "color_class": "neutral"},
+        {"label": "Live on the Latest Date", "value": f"{live:.0f}/{uni:.0f}" if live is not None and uni else "—",
          "subtext": f"stocks with a reading on {pretty_date(lat.get('date'))}", "color_class": "neutral"},
         {"label": "Adaptive Cuts", "value": f"{signed(os_c)} / {signed(ob_c)}",
-         "subtext": "oversold / overbought · median of live stocks", "color_class": "neutral",
+         "subtext": "oversold / overbought, the median stock", "color_class": "neutral",
          "tooltip": TOOLTIPS["cuts"]},
         {"label": "Polarity", "value": "Trend" if trend else "Contrarian",
          "subtext": "strength counts as bullish" if trend else "oversold counts as bullish",
@@ -387,15 +382,15 @@ def _read_items(con: dict, rr: dict, v: dict) -> list[dict]:
         {"label": "Pillar Weights",
          "value": "—" if any(x is None for x in ws) else f"{fmt(ws[0], '.2f')} each" if equal      # three figures broke over two lines
          else " · ".join(fmt(x, ".2f") for x in ws),
-         "subtext": " · ".join(words) + (" — equal, fixed" if equal else " — single-system today"),
+         "subtext": " · ".join(words) + (" — equal, fixed" if equal else " — top-down only on this date"),
          "color_class": "neutral", "tooltip": TOOLTIPS["weights"]},
-        {"label": "Standardized On", "value": f"≥ {CONV2_ZMIN_PERIODS}",
-         "subtext": "earlier sessions per input, never later", "color_class": "neutral",
+        {"label": "Least History", "value": f"{CONV2_ZMIN_PERIODS}",
+         "subtext": "earlier sessions before an input is read", "color_class": "neutral",
          "tooltip": TOOLTIPS["standardize"]},
         {"label": "Two-System Dates", "value": f"{two:,.0f}" if two is not None else "—",
          "subtext": (("every forecast date had both systems" if two == av else
-                      f"of {av:,.0f} forecast dates · the rest are single-system") if av and two is not None else
-                     "dates both systems published"), "color_class": "neutral", "tooltip": TOOLTIPS["two_system"]},
+                      f"of {av:,.0f} forecast dates; the rest are top-down only") if av and two is not None else
+                     "dates both systems read"), "color_class": "neutral", "tooltip": TOOLTIPS["two_system"]},
     ]
 
 
@@ -407,11 +402,11 @@ def _render_model(con: dict, rr: dict, rc: dict, v: dict, h: int) -> None:
     has_n = bool(num(n.get("stocks_analyzed")))
     parts = []
     if num(wf.get("min_train")) is not None:
-        parts.append(f"Aarambh refits a four-model ensemble walk-forward on {fmt(wf.get('min_train'), ',.0f')}–"
-                     f"{fmt(wf.get('max_train'), ',.0f')} rows")
+        parts.append(f"Aarambh fits four models again and again as time goes on, on {fmt(wf.get('min_train'), ',.0f')}–"
+                     f"{fmt(wf.get('max_train'), ',.0f')} sessions")
     if has_n:
         parts.append(f"Nirnay reads {fmt(n.get('stocks_analyzed'), '.0f')} of {fmt(n.get('stocks_requested'), '.0f')} "
-                     f"stocks, as {'trend' if NIRNAY_POLARITY == 'trend' else 'contrarian'}")
+                     f"stocks, counting {'strength' if NIRNAY_POLARITY == 'trend' else 'oversold'} as bullish")
     comps = _list(_d(con.get("nko")).get("components"))
     if comps:
         parts.append(f"the read averages {len(comps)} inputs into {len(PILLARS)} pillars")
@@ -425,8 +420,8 @@ def _render_model(con: dict, rr: dict, rc: dict, v: dict, h: int) -> None:
         render_kpi_strip(_nirnay_items(rr), max_cols=5, key="system-model-nirnay")
     else:
         render_empty_state("No Nirnay stocks this run",
-                           "There was no constituent data, so the read is top-down only and the bottom-up and "
-                           "agreement pillars are left out.", eyebrow="Nirnay")
+                           "No stock prices came in, so the read is top-down only and the bottom-up and agreement pillars "
+                           "are left out.", eyebrow="Nirnay")
     render_sub_header("Nishkarsh — the read")
     render_kpi_strip(_read_items(con, rr, v), max_cols=4, key="system-model-read")
 
@@ -436,7 +431,13 @@ def _render_model(con: dict, rr: dict, rc: dict, v: dict, h: int) -> None:
 # ═══════════════════════════════════════════════════════════════════════════
 
 _PROV = {"live": ("LIVE", "success"), "cache": ("CACHED", "info"), "stale": ("STALE", "warning"),
-         "fallback": ("FALLBACK", "warning"), "empty": ("EMPTY", "danger")}
+         "fallback": ("RESERVE", "warning"), "empty": ("NO DATA", "danger")}
+
+
+#: How the data came, under the word on its card.
+_SERVED_WORDS = {"LIVE": "fetched on this run", "CACHED": "from a copy saved within the hour",
+                 "STALE": "the source did not answer, so an older copy", "RESERVE": "the first source did not answer",
+                 "NO DATA": "no source answered"}
 
 
 def provenance_items(run_config) -> list[dict]:
@@ -447,25 +448,30 @@ def provenance_items(run_config) -> list[dict]:
     for key, name in SOURCE_NAMES.items():
         p = prov.get(key)
         if not isinstance(p, dict):
-            items.append({"label": name, "value": "—", "subtext": "not used this run", "color_class": "neutral"})
+            items.append({"label": name, "value": "—", "subtext": "not used on this run", "color_class": "neutral"})
             continue
         note = redact(_str(p.get("note")))
         word, tone = _PROV.get(_str(p.get("provenance")).lower(), ("—", "neutral"))
         if "SYNTHETIC" in note.upper():
             word, tone = "SYNTHETIC", "warning"
         missing = [str(m) for m in _list(p.get("missing")) if _str(m)]
-        sub = [f"as of {pretty_date(p.get('as_of'))}" if _str(p.get("as_of")) else "no as-of date"]
+        sub = [f"runs to {pretty_date(p.get('as_of'))}"] if _str(p.get("as_of")) else []
         if missing:
             sub.append(f"{len(missing)} series missing")
-        first = note.split(";")[0].strip()
-        if first.upper().startswith("SYNTHETIC"):
-            first = "seeded world, not the market"
-        if first:
-            sub.append(first)
-        tip = note + (f" Missing: {', '.join(missing)}." if missing else "")
+        sub.append("simulated, not the market" if word == "SYNTHETIC" else _SERVED_WORDS.get(word, "no record of how it came"))
+        tip = (f"Missing: {', '.join(missing)}. " if missing else "") + (f"The source's own note: {note}." if note else "")
         items.append({"label": name, "value": word, "subtext": " · ".join(sub), "color_class": tone,
                       "tooltip": tip.strip()})
     return items
+
+
+_CACHE_NAMES = {"sheets": "Sheet", "ohlcv": "Stock Prices", "macro": "Market Macro", "constituents": "Constituents"}
+_LINK_NAMES = {"yfinance": "Yahoo Finance", "google_sheets": "Google Sheets", "constituents": "Nifty 50 List"}
+
+
+def _ago(seconds: float) -> str:
+    m = int(max(0.0, seconds) // 60)
+    return "just now" if m < 1 else f"{m} min ago" if m < 60 else f"{plural(m // 60, 'hour')} ago"
 
 
 def _process_health_items() -> tuple[list[dict], list[dict]]:
@@ -483,31 +489,31 @@ def _process_health_items() -> tuple[list[dict], list[dict]]:
         hit = float(s.get("hit_rate", 0.0)) * 100.0
         last = num(s.get("last_fetch_time"))
         caches.append({
-            "label": f"Cache · {_str(s.get('namespace'), 'cache').replace('_', ' ')}",
+            "label": f"Saved Copies · {_CACHE_NAMES.get(_str(s.get('namespace')), _str(s.get('namespace'), 'other'))}",
             "value": f"{hit:.0f}%" if total else "—",
-            "subtext": f"{int(s.get('disk_entries', 0))} on disk · "
-                       + (f"last fetch {(now - last) / 60:.0f}m ago" if last else "no fetch this session"),
-            "color_class": ("neutral" if not total else "success" if hit >= 70 else "warning" if hit >= 30
-                            else "danger"),
-            "tooltip": (f"{s.get('hits', 0)} hits / {s.get('misses', 0)} misses · {s.get('stale_hits', 0)} "
-                        f"stale-fallback · {s.get('writes', 0)} writes · TTL {s.get('ttl_seconds', 0)}s · "
-                        f"version {s.get('version', '')}")})
+            "subtext": ("of requests used one · " + (f"last download {_ago(now - last)}" if last else "nothing downloaded yet"))
+                       if total else "no request yet",
+            "color_class": "neutral",               # few copies used is not a fault
+            "tooltip": (f"Since the server started, {int(s.get('hits', 0)):,} of {plural(total, 'request')} used a copy no more than "
+                        f"{plural(int(s.get('ttl_seconds', 0)) // 60, 'minute')} old, so the source was not asked again. An older copy "
+                        f"stood in {plural(s.get('stale_hits', 0), 'time')}, when the source did not answer.")})
     for cb in all_circuits():
         s = cb.get_state()
         state = _str(s.get("state")).lower()
-        word, tone = {"closed": ("CLOSED", "success"), "half_open": ("HALF-OPEN", "warning")}.get(
-            state, ("OPEN", "danger"))
-        lf = num(s.get("last_failure"))
+        word, tone = {"closed": ("WORKING", "success"), "half_open": ("TRYING AGAIN", "warning")}.get(
+            state, ("PAUSED", "danger"))
+        lf, ok = num(s.get("last_failure")), int(num(s.get("success_count")) or 0)
+        if word == "WORKING" and not ok and not lf:
+            word, tone = "—", "neutral"               # a saved copy served the run: nothing says the source works
         circuits.append({
-            "label": f"Circuit · {_str(s.get('name'), 'service').replace('_', ' ')}",
+            "label": f"Link · {_LINK_NAMES.get(_str(s.get('name')), _str(s.get('name'), 'service').replace('_', ' '))}",
             "value": word,
-            "subtext": (f"{s.get('failure_count', 0)} failures · last {(now - lf) / 60:.0f}m ago" if lf else
-                        f"{s.get('success_count', 0)} successful calls"),
+            "subtext": (f"{plural(s.get('failure_count', 0), 'failure')} · last {_ago(now - lf)}" if lf else
+                        f"{plural(ok, 'request')} answered" if ok else "not asked yet"),
             "color_class": tone,
-            "tooltip": (f"Opens after {plural(s.get('failure_threshold'), 'failure')}; retries after "
-                        f"{fmt(s.get('recovery_timeout'), '.0f')}s. OPEN blocks calls; HALF-OPEN allows one test call.")})
-    used = any(c["value"] != "—" for c in caches) or any(
-        not c["subtext"].startswith("0 successful") for c in circuits)
+            "tooltip": (f"After {plural(s.get('failure_threshold'), 'failure')} in a row the app stops asking this source for "
+                        f"{fmt(s.get('recovery_timeout'), '.0f')} seconds, then tries once more.")})
+    used = any(c["value"] != "—" for c in caches + circuits)
     return (caches, circuits) if used else ([], [])
 
 
@@ -516,14 +522,14 @@ def _render_data_health(rc: dict) -> None:
     used = [i for i in items if i["value"] != "—"]
     synthetic = is_synthetic(rc)
     if synthetic:
-        desc = ("Where each input came from on this run and how current it is — every source is the seeded "
-                "synthetic world, not the market.")
+        desc = ("Where each input came from on this run and how current it is — every source is simulated, "
+                "not the market.")
     else:
         live = sum(1 for i in used if i["value"] in ("LIVE", "CACHED"))
         desc = (f"Where each input came from on this run and how current it is — {live} of "
-                f"{plural(len(used), 'source')} current" + ("." if live == len(used) else
-                                                            "; the rest are named in the notices above."))
-    render_section_header("Data Layer Health", desc, icon="database", accent="cyan")
+                f"{plural(len(used), 'source')} answered or had a fresh copy" + ("." if live == len(used) else
+                                                                                 "; a notice above names the rest."))
+    render_section_header("Data Sources", desc, icon="database", accent="cyan")
     render_kpi_strip(items, max_cols=5, key="system-data")
     if not synthetic:
         caches, circuits = _process_health_items()
@@ -554,9 +560,9 @@ def render_system_page() -> None:
     v = _d(con.get("verdict"))
     h = int(num(con.get("horizon")) or 10)
     if not con:
-        render_section_header("Walk-Forward Edge — Every Engine", "This run produced no conclusion to grade.",
+        render_section_header("Walk-Forward Edge — Every Engine", "This run finished without a reading to grade.",
                               icon="trending", accent="accent")
-        render_empty_state("No read for this run", "The run produced no conclusion, so there is nothing to grade.",
+        render_empty_state("No read for this run", "The run finished without a reading, so there is nothing to grade.",
                            eyebrow="System")
         return
 
@@ -575,8 +581,8 @@ def render_system_page() -> None:
         icon="shield", accent="accent")
     with panel("system-ledger", context=default_chart_context(f"{len(graded)} claims",
                                                              windowed=False),
-               footer=esc(f"Graded at one-sided p < {EDGE_ALPHA:g} by rules written before each test; tradeable "
-                          f"needs a significant HAC t net of {BACKTEST_REFERENCE_BPS:g} bps a trade.")):
+               footer=esc(f"Graded at p below {EDGE_ALPHA:g}, by rules written before each test. Tradeable also needs a t-statistic of "
+                          f"{EDGE_TRADEABLE_T:g} or more in both backtests at {BACKTEST_REFERENCE_BPS:g} bps, on the Aarambh page.")):
         st.markdown(ledger_html(rows), unsafe_allow_html=True)
 
     _render_model(con, rr, rc, v, h)

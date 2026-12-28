@@ -37,7 +37,7 @@ from convergence.verdict import (  # noqa: F401 — re-exported: the read's word
 __all__ = [
     "NIRNAY_READ", "NIRNAY_READ_SENTENCE", "FORBIDDEN_FORWARD", "EDGE_WORDS", "NKO_BANDS_TEXT", "NKO_STATUS",
     "NKO_PILLAR_PLAIN", "PRECEDENT_METHOD", "METHOD_LINES", "GLOSSARY", "DATA_COLS_FORWARD", "DATA_COLS_LEVELS",
-    "data_cols", "forbidden_hits",
+    "DATA_NAMES", "data_cols", "forbidden_hits",
     # re-exported from convergence.verdict (the read's own wording)
     "LEVELS_TAG", "NKO_COMPONENT_PLAIN", "NKO_TIER_WORD", "PILLAR_PHRASE", "PILLAR_SUBJECT", "SYNTH_BANNER",
 ]
@@ -62,30 +62,30 @@ NKO_BANDS_TEXT = (f"±{CONV2_TIER_WEAK:g} no lean · ±{CONV2_TIER_MODERATE:g} m
 # status → (label, chip class, one plain sentence)
 NKO_STATUS = {
     "VALIDATED": ("Validated", "good",
-                  "Its readings have lined up with the Nifty's next {h} trading days on this data, clearing the "
+                  "Its readings have lined up with the Nifty's next {h} sessions on this data, clearing the "
                   "bar that was set before it was tested."),
     "UNPROVEN": ("Unproven", "caution",
-                 "It describes what the two systems see today, not where the market goes next: its readings have "
-                 "not yet lined up with the Nifty's next {h} trading days strongly or consistently enough to "
+                 "It describes what the two systems see, not where the market goes next: its readings have "
+                 "not yet lined up with the Nifty's next {h} sessions strongly or consistently enough to "
                  "rely on."),
     "INSUFFICIENT_DATA": ("Not enough data", "muted",
                           "There is not enough history with both systems running to measure it yet."),
 }
 # pillar → (name, plain title, one sentence of what it measures)
 NKO_PILLAR_PLAIN = {
-    "top_down": ("Top-down", "Aarambh's forecast of the Nifty",
-                 f"Aarambh's walk-forward forecast of the next {AARAMBH_FWD_HORIZON} trading days, and how "
+    "top_down": ("Top-down", "Aarambh's forecast of the Nifty's valuation",
+                 f"Aarambh's walk-forward forecast of the next {AARAMBH_FWD_HORIZON} sessions, and how "
                  "stretched that forecast is across lookbacks."),
     "bottom_up": ("Bottom-up", "What the Nifty's stocks are doing",
                   "Where the Nifty's stocks stand on their own oscillators: zones, regimes, bull-versus-bear "
-                  "odds and fresh crossings."),
+                  "odds and new crossings."),
     "agreement": ("Agreement", "Do the two systems lean the same way",
                   "Whether the top-down and bottom-up reads point the same way, and how fully they agree."),
 }
 # ── Precedent ────────────────────────────────────────────────────────────────
-PRECEDENT_METHOD = ("Matches today's read, its pillars and its 5- and 20-day change against past dates whose "
-                    "outcomes were already known; one match per episode. A base rate counts as evidence only "
-                    f"when its binomial p is below {EDGE_ALPHA:g}.")
+PRECEDENT_METHOD = ("Matches the read, its pillars and its change over 5 and 20 sessions against past dates whose "
+                    "outcomes were already known; one match per episode. How often the Nifty rose counts as "
+                    f"evidence only when its p-value is below {EDGE_ALPHA:g}.")
 
 # ── Reliability: method & limits, glossary ───────────────────────────────────
 METHOD_LINES = (
@@ -101,14 +101,14 @@ METHOD_LINES = (
      "Every claim on this page is graded by a rule written before the test. A reading is only described as "
      "directional once it passes; until then it describes what the systems see, not where the market goes."),
     ("Out-of-sample",
-     "Aarambh is refitted walk-forward with a purge gap, so every forecast was made without seeing its own "
-     "outcome. Accuracy is measured on separate, non-overlapping periods."),
+     "Aarambh is refitted as time goes on, and each fit leaves out the sessions whose outcome was not yet "
+     "known, so no forecast has seen its own. Accuracy is measured on windows that do not overlap."),
     ("Survivorship",
-     "The stock universe is today's Nifty 50 applied to the past: stocks that left the index are missing "
+     "The list of stocks is the present Nifty 50, applied to the past: stocks that left the index are missing "
      "from history, which flatters the bottom-up read."),
     ("Data",
      "Index and stock prices come from Yahoo Finance, falling back to NSE's official archives; your sheet "
-     "supplies the valuation and macro series. The Data page shows each source's freshness."),
+     "supplies the valuation and macro series. Data Sources, above, says how each one came."),
     ("Not investment advice",
      "Nishkarsh describes and measures; it does not recommend trades."),
 )
@@ -116,24 +116,36 @@ GLOSSARY = (
     ("Accuracy (IC)", "Rank correlation between a reading and the Nifty's next move: 0 = no link, +1 = perfect."),
     ("p-value", f"How surprising the result would be if there were no real link; below {EDGE_ALPHA:g} counts "
                 "as evidence."),
-    ("Smallest detectable", "The smallest accuracy this much history could confirm (80% power)."),
-    ("Causal", "Computed from earlier data only — no value uses information from its own future."),
+    ("Smallest detectable", "The smallest accuracy this much history would confirm four times in five."),
+    ("Causal", "Worked out from earlier data only: no value uses anything from its own future."),
     ("Pillar", "Top-down, bottom-up or agreement: the average of its inputs, each standardized."),
     ("Single-system", "A date without stock data: only the top-down pillar counts, and it is left out of "
                       "the measurement."),
     ("Lift", "Accuracy on days the systems agree minus accuracy on days they disagree."),
-    ("κ (kappa)", "Shrink factor on the Aarambh input: 1 = unchanged; below 1 only on disagreement days, and "
-                  "only after the lift test passes."),
-    ("HAC t", "A t-statistic corrected for overlapping, autocorrelated days."),
-    ("Break-even", "The trading cost per trade that would erase a strategy's return."),
+    ("Shrink factor (κ)", "What Aarambh's lean is multiplied by on disagreement days: 1 = unchanged, and below 1 only "
+                          "after the lift test passes. The Nishkarsh read does not use it."),
+    ("t-statistic", "How many standard errors the figure is from zero, corrected for days that overlap; about 2 is the "
+                    "usual bar."),
+    ("Break-even", "The trading cost at which the backtest would have earned nothing."),
 )
 
 # ── Data page: engine columns shown per Aarambh mode ─────────────────────────
-DATA_COLS_FORWARD = ("Date", "Valid", "Forecast", "Label", "ForecastZ", "ConvictionScore", "AvgZ",
+# (ForecastZ is the record's "Aarambh forecast (standardized)", from the conclusion frame: the same numbers.)
+DATA_COLS_FORWARD = ("Date", "Valid", "Forecast", "Label", "ConvictionScore", "AvgZ",
                      "OversoldBreadth", "OverboughtBreadth", "ModelSpread", "Regime")
 DATA_COLS_LEVELS = ("Date", "Valid", "Actual", "FairValue", "Residual", "ModelSpread", "AvgZ",
                     "OversoldBreadth", "OverboughtBreadth", "ConvictionScore", "ConvictionUpper",
                     "ConvictionLower", "Regime", "BullishDiv", "BearishDiv")
+
+
+#: How the record names them, on screen and in the file. Changes and spread are in %, as the Aarambh page prints them.
+DATA_NAMES = {"Valid": "Out of sample", "Forecast": "Forecast change %", "Label": "Actual change %",
+              "ForecastZ": "Forecast (standardized)", "ConvictionScore": "Zone score", "AvgZ": "Average stretch",
+              "OversoldBreadth": "Lookbacks oversold %", "OverboughtBreadth": "Lookbacks overbought %",
+              "ModelSpread": "Model spread", "Regime": "Aarambh regime", "Actual": "Target level",
+              "FairValue": "Fair value", "Residual": "Gap to fair value", "ConvictionUpper": "Zone score, upper band",
+              "ConvictionLower": "Zone score, lower band", "BullishDiv": "Bullish divergence",
+              "BearishDiv": "Bearish divergence"}
 
 
 def data_cols(forward_mode: bool) -> tuple[str, ...]:

@@ -194,13 +194,13 @@ _ENGINES = (
     ("Nirnay", "The breadth · bottom up",
      "Reads each of the fifty Nifty stocks on its own — how stretched it is, and what kind of "
      "market it is in — then counts how many stand on each side. A move the stocks themselves "
-     "are joining reads differently from one carried by a few names.",
+     "are joining reads differently from one carried by a few of them.",
      (("Covers", "All 50 Nifty stocks"),
       ("Per stock", "Stretch and market regime"),
       ("Reads", "Share of stocks on each side"))),
     ("Nishkarsh", "The conclusion · one read",
      "Combines the forecast, the breadth and how far the two agree into one reading from −100 "
-     "to +100. When they agree it strengthens; when they disagree it falls back towards zero. "
+     "to +100. It is usually stronger when the two lean the same way than when they do not. "
      "Nothing in it is fitted to past returns, and every run re-tests whether it has "
      "anticipated the Nifty.",
      (("Combines", "Forecast · breadth · agreement"),
@@ -226,16 +226,16 @@ def _render_landing_page() -> None:
     """Cold start: the claim, then Engines, Inputs & Scope and Run Outputs (Arthagati's three)."""
     st.markdown(
         '<div class="lede">'
-        '<div class="lede-claim">Aarambh forecasts the Nifty from the top down, Nirnay reads its fifty '
-        'stocks from the bottom up, and Nishkarsh reads them as one — graded by its own walk-forward '
-        'record, with the weakest link named.</div>'
+        '<div class="lede-claim">Aarambh forecasts the Nifty’s valuation from the top down, Nirnay reads its fifty '
+        'stocks from the bottom up, and Nishkarsh reads the two as one, graded by its own record, '
+        'with the weakest link named.</div>'
         '<div class="lede-cta">Pick a data source in the rail, then <strong>Run Analysis</strong>.</div>'
         '</div>',
         unsafe_allow_html=True,
     )
     render_section_header(
         "Engines",
-        "Two independent views of the Nifty and the one reading built from them: a forecast from "
+        "Two separate views of the Nifty and the one reading built from them: a forecast from "
         "the top, a count from the bottom, and where the two meet.",
         icon="cpu",
     )
@@ -248,13 +248,13 @@ def _render_landing_page() -> None:
     render_kpi_strip(
         [
             {"label": "Nifty Stocks", "value": "50",
-             "subtext": "Every current member, each read on its own; today's list is used for the "
+             "subtext": "Every current member, each read on its own; the present list is used for the "
                         "past too, which flatters that history slightly"},
             {"label": "Readings Combined", "value": "10 → 3",
              "subtext": "Four top-down, five bottom-up and one on agreement, grouped into three, "
                         "each compared only with its own past"},
-            {"label": "Daily History", "value": f"~{int(HISTORY_YEARS)}y",
-             "subtext": "Every value uses only what was known on its own date, so a later run adds "
+            {"label": "Daily History", "value": f"{int(HISTORY_YEARS)} years",
+             "subtext": "Of prices for each stock. Every value uses only what was known on its own date, so a later run adds "
                         "to the record without rewriting it"},
         ],
         max_cols=3, key="landing-coverage",
@@ -301,9 +301,25 @@ def _resolve_inputs(df: pd.DataFrame) -> dict | str:
     return {"target": target, "date_col": date_col, "features": features}
 
 
-def _run_failed(title: str, why: str, then: str = "Use Start over to load another sheet.") -> None:
+def _sheet_problem(note) -> str:
+    """Why the sheet could not be fetched, in words; the note the fetch left is in the log."""
+    t = str(note or "").lower()
+    if "not a google sheets url" in t or "invalid google sheets url" in t:
+        return "That is not the link of a Google Sheet"
+    if "sheet is empty" in t or "no rows" in t:
+        return "The sheet has no rows"
+    if "timed out" in t:
+        return "Google Sheets did not answer in time"
+    if "circuit" in t:
+        return "Google Sheets has just failed several times, so the app waits half a minute before it asks again"
+    if "http 4" in t or "html page" in t or "content-type" in t:
+        return "Google did not give the sheet: check the link, and that anyone with the link can view it"
+    return "The sheet could not be fetched from Google Sheets"
+
+
+def _run_failed(title: str, why: str, then: str = "Use Start over to load another sheet.", log: str = "") -> None:
     """A run that could not be made, on a page that still has its header and footer: it stood alone on an empty one."""
-    usage.event("run", "failed", once=True, why=why)
+    usage.event("run", "failed", once=True, why=log or why)
     _render_header()
     render_warning_box(title, f"{why.rstrip('. ')}. {then}")
     _render_footer()
@@ -338,14 +354,17 @@ def main() -> None:
         render_nav_brand()
         st.markdown('<div class="sidebar-title">Instrument</div>', unsafe_allow_html=True)
         # A select, as every choice in the family's rails is; the configured sheet comes first.
-        source = st.selectbox("Data source", SOURCES, index=0, key="data_source")
+        source = st.selectbox("Data source", SOURCES, index=0, key="data_source",
+                              help="Where the sheet of valuation, interest-rate and breadth series comes from. Stock and "
+                                   "index prices are fetched by the app. Another choice clears the run that is open.")
         if ss.get("_sources_kind") and ss["_sources_kind"] != source:
             _clear_derived()                       # switching source discards everything derived
         has_data = "data" in ss and bool(ss.get("run_analysis"))
         problem = None      # why the data could not be read: said on the start screen, which keeps its Run button
 
         if source == "Upload":
-            up = st.file_uploader("Sheet file", type=["csv", "xlsx"])
+            up = st.file_uploader("Sheet file", type=["csv", "xlsx"], help="One row per date, a date column, and the "
+                                  "valuation, interest-rate and breadth series as the other columns.")
             if up is not None and not has_data and st.button("Run Analysis", type="primary", width="stretch"):
                 since = time.perf_counter()
                 progress_bar(progress_container, 2, "Reading Uploaded Sheet", up.name)
@@ -353,8 +372,9 @@ def main() -> None:
                     df = pd.read_csv(up) if up.name.lower().endswith(".csv") else pd.read_excel(up)
                     wrong = _resolve_inputs(df)
                     problem = wrong if isinstance(wrong, str) else None
-                except Exception as e:  # noqa: BLE001
-                    problem = f"Could not read the file: {redact(e)}"
+                except Exception as e:  # noqa: BLE001 — said on the page; its own words go to the log
+                    logging.getLogger("pipeline").warning("upload not read: %s: %s", type(e).__name__, redact(e))
+                    problem = "The file could not be opened as a table: it must be a CSV or an Excel file with one row per date"
                 usage.event("source", "failed" if problem else "ok", "uploaded sheet", since=since, why=problem,
                             rows=None if problem else len(df))
                 if problem:             # it was kept as the session's data, and only Start over brought Run back
@@ -369,11 +389,13 @@ def main() -> None:
         elif source == "Google Sheets":
             secret = _secret_sheet_url()
             if secret:
-                render_control_hint("Configured sheet · CSV export")
+                render_control_hint("The sheet set up for this app")
                 url = secret
             else:
-                url = st.text_input("Sheet URL", value="", placeholder="Paste a Google Sheets link")
-                render_control_hint("Shared Google Sheet · CSV export")
+                url = st.text_input("Sheet URL", value="", placeholder="Paste a Google Sheets link",
+                                    help="The link of a sheet that anyone with the link can view, opened on the tab "
+                                         "that holds the series.")
+                render_control_hint("Shared so that anyone with the link can view")
             refreshing = has_data and ss.get("_force_next") and ss.get("_sources_kind") == source
             if (not has_data and st.button("Run Analysis", type="primary", width="stretch")) or refreshing:
                 r = None
@@ -386,16 +408,15 @@ def main() -> None:
                                 by="refresh" if refreshing else "run",
                                 why=redact(r.note or "no data") if r.value is None else None)
                 if r is None:
-                    problem = "Paste a Google Sheets link (or configure one in secrets)."
+                    problem = "No link was given: paste the link of your Google Sheet"
                 elif r.value is None:
                     if refreshing:      # keep the last-good sheet; say so on the next render
-                        ss["_pending_notices"] = [{"kind": "warning", "title": "Refresh failed",
-                                                   "body": "The live sheet pull did not complete "
-                                                           f"({r.note or 'no data'}). Showing the last-good "
-                                                           "data. Try again once the source recovers."}]
+                        ss["_pending_notices"] = [{"kind": "warning", "title": "Not refreshed",
+                                                   "body": f"{_sheet_problem(r.note)}. The figures shown are from "
+                                                           "the last time it was read."}]
                     else:
                         progress_container.empty()
-                        problem = f"Sheet load failed: {r.note or 'no data'}"
+                        problem = _sheet_problem(r.note)
                 else:
                     from data.sources import FetchResult
                     ss.update(data=r.value, run_analysis=True, _sources_kind=source,
@@ -421,11 +442,10 @@ def main() -> None:
             if expired:
                 render_warning_box(
                     "Session data expired",
-                    "This session had a completed run, but its data is no longer in memory — the server "
-                    "dropped it, which happens on hosted deployments when memory is reclaimed. Run the "
-                    "analysis again to rebuild it.")
+                    "This session had a finished run, but the server no longer holds its data. Run the analysis "
+                    "again to rebuild it.")
             if problem:
-                render_warning_box("The data could not be read", f"{problem.rstrip('. ')}. Check the source in the "
+                render_warning_box("Sheet not read", f"{problem.rstrip('. ')}. Check the source in the "
                                    "rail, then Run Analysis again.")
             _render_landing_page()
 
@@ -437,10 +457,10 @@ def main() -> None:
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         do_refresh = st.button(
             "Refresh data", type="secondary", width="stretch",
-            help="Fetch the sheet and market data live now (bypassing caches), then recompute.")
+            help="Fetch the sheet and the market data again now, not from saved copies, and run the analysis on them.")
         do_restart = st.button(
             "Start over", type="secondary", width="stretch",
-            help="Clear this session's data and results and return to the start screen.")
+            help="Clear this session's data and results, and go back to the start screen.")
         if do_restart:
             usage.event("session", "reset", by="Start over")
             _clear_derived()
@@ -453,13 +473,13 @@ def main() -> None:
 
     resolved = _resolve_inputs(df)
     if isinstance(resolved, str):
-        _run_failed("The data could not be read", resolved)
+        _run_failed("Sheet not usable", resolved)
         return
     try:
         cfg = PipelineConfig.build(today=ss.get("_today"), target=resolved["target"], features=resolved["features"],
                                    date_col=resolved["date_col"], kappa_enabled=True)
     except ValueError as e:
-        _run_failed("The data could not be read", str(e))
+        _run_failed("Sheet not usable", str(e))
         return
     result_key = f"{cfg.fingerprint()}|{sheet_content_hash(df)}|{ss.get('_sources_kind')}"
     cache = ss.setdefault("results_cache", {})
@@ -488,13 +508,13 @@ def main() -> None:
                                       sheet_info=ss.get("_sheet_info"), today=ss.get("_today"))
             except InputError as e:
                 progress_container.empty()
-                _run_failed("The data cannot carry a run", str(e))
+                _run_failed("Sheet not usable", str(e))
                 return
             except Exception as e:  # noqa: BLE001 — said on the page; the trace goes to the log
                 logging.getLogger("pipeline").exception("run failed")
                 progress_container.empty()
-                _run_failed("The run did not finish", f"{type(e).__name__}: {redact(e)}", "Use Refresh data to try again, or "
-                            "Start over to load another sheet.")
+                _run_failed("Run not finished", "The analysis stopped on an error, which is in the app's log", "Use Refresh data "
+                            "to try again, or Start over to load another sheet.", log=f"{type(e).__name__}: {redact(e)}")
                 return
             progress_container.empty()
             bundle = result.to_session_state()
@@ -531,7 +551,7 @@ def _top_bar(ctx: dict, *, windowed: bool = False) -> None:
     read = _str(v.get("signal"), "NO READ")
     vt = _str(v.get("value_text"))
     meta = [("Read", f"{read} · {vt}" if vt and vt != "—" else read),
-            ("Horizon", f"{int(num(v.get('horizon')) or 10)}D"),
+            ("Horizon", f"{int(num(v.get('horizon')) or 10)} sessions"),
             ("As of", asof_date(f.get("as_of") or q.get("as_of")))]
     if windowed:
         tf = st.session_state.get("tf_selected")
@@ -548,7 +568,8 @@ def _safe_render(name: str, fn) -> None:
         fn()
     except Exception as e:  # noqa: BLE001 — one page, not the app
         usage.broken(name, e)
-        render_warning_box(f"{name} could not be drawn", f"{type(e).__name__}: {e}")
+        render_warning_box(f"{name} could not be drawn", "The page stopped on an error, which is in the app's log. The other pages "
+                           "still work; if this one fails again, use Refresh data in the rail.")
 
 
 def _page_fn(title: str, render, windowed: bool):

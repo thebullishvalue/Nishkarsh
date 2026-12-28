@@ -139,11 +139,11 @@ def test_notices_hide_links_and_name_the_facts():
     assert build_freshness("2026-11-06", "2026-11-08")["label"] == "CURRENT"     # Friday read on Sunday
     assert build_freshness("2026-11-06", "2026-11-09")["label"] == "1D BEHIND"
     rows = build_notices(warnings=["SYNTHETIC DEMO DATA — x", "sheet: provenance STALE — https://docs.google.com/x",
-                                   "Predictor INIRYY starts 2021-01-01 and truncates the usable history: x"],
+                                   "Predictor INIRYY starts 2021-01-01 and shortens the history: x"],
                          synthetic=True, forward_mode=False, nko=nko, freshness=fr)
     titles = [r["title"] for r in rows]
     assert titles == ["Synthetic demo data", "Valuation context", "Top-down only", "Latest data unavailable",
-                      "Your sheet stale", "History bounded"]
+                      "Your sheet: an older copy", "Shorter history"]
     assert all("http" not in r["body"] and "docs.google" not in r["body"] for r in rows)
     assert {r["kind"] for r in rows} <= {"info", "warning"}
     assert build_freshness(None)["label"] == ""
@@ -208,10 +208,10 @@ def test_data_record_joins_by_date_newest_first():
           "nirnay_daily": pd.DataFrame({"Overbought_Pct": [50.0] * 3}, index=idx[2:]),
           "conclusion": {"label_src": "^NSEI"}, "run_config": {"forward_mode": True}}
     r = build_record(ss)
-    assert list(r.columns[:3]) == ["Nifty 50", "NKO", "Two systems"] and len(r) == 5
-    assert r.loc[idx[1], "NKO"] == 10.0 and r.loc[idx[0], "Two systems"] == "no"
-    assert np.isnan(r.loc[idx[0], "Overbought %"]) and r.loc[idx[4], "Overbought %"] == 50.0
-    assert r.loc[idx[3], "Valid"] == "yes" and "Forecast" in r.columns and r.index.name == "Date"
+    assert list(r.columns[:3]) == ["Nifty 50", "Nishkarsh Oscillator", "Two systems"] and len(r) == 5
+    assert r.loc[idx[1], "Nishkarsh Oscillator"] == 10.0 and r.loc[idx[0], "Two systems"] == "no"
+    assert np.isnan(r.loc[idx[0], "Stocks overbought %"]) and r.loc[idx[4], "Stocks overbought %"] == 50.0
+    assert r.loc[idx[3], "Out of sample"] == "yes" and "Forecast change %" in r.columns and r.index.name == "Date"
     assert build_record({}).empty
 
 

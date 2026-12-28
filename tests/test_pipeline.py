@@ -174,9 +174,9 @@ def test_streamlit_app_renders_every_page():
                                                      "System"]
         status = ((at.session_state["conclusion"] or {}).get("nko") or {}).get("status")
         firsts = {"overview": "Inference Chain", "aarambh": "Aarambh — The Top-Down Forecast",
-                  "nirnay": "Nirnay — What the Fifty Stocks Are Doing",
+                  "nirnay": "Nirnay — What the Nifty's Stocks Are Doing",
                   "convergence": "Convergence — Do the Systems Agree?",
-                  "precedent": "Precedent — What Followed Reads Like Today", "system": "Walk-Forward Edge",
+                  "precedent": "Precedent — What Followed Reads Like This One", "system": "Walk-Forward Edge",
                   "data": "The Record"}
         for section, title, icon, url, _fn, windowed in app_module.PAGES:
             if url != "overview":
@@ -243,7 +243,7 @@ def test_late_predictor_history_cost_is_disclosed():
     prep = prepare_sheet(sheet, cfg)
     msg = " ".join(prep.warnings)
     assert prep.bounding_predictor == "INIRYY"
-    assert "Predictor INIRYY" in msg and "truncates the usable history" in msg
+    assert "Predictor INIRYY" in msg and "shortens the history" in msg
 
 
 def test_agreement_oscillator_is_measured_and_never_claims_without_evidence(e2e):

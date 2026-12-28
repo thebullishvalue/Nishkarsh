@@ -28,7 +28,7 @@ from plotly.subplots import make_subplots
 
 from convergence.views import PILLAR_NO_LEAN, lean_phrase
 from ui.components import (
-    _d, _list, _str, esc, fmt, index_name, num, pretty_date, render_chart_panel, render_edge_panel,
+    _d, _list, _str, esc, fmt, index_name, num, plural, pretty_date, render_chart_panel, render_edge_panel,
     render_empty_state, render_kpi_strip, render_section_header, render_sub_header, render_table_panel, signed,
     tone_of,
 )
@@ -48,20 +48,22 @@ DEEP_Z = 2.0
 _TARGET_WORDS = {"NIFTY50_PE": "the Nifty's P/E", "NIFTY50_PB": "the Nifty's P/B",
                  "NIFTY50_DY": "the Nifty's dividend yield"}
 #: The forecast's stages (``conclusion["chain"]``), in plain words.
-_STAGE = {"forecast": "Aarambh forecast", "valuation_head": "Valuation head", "engine_conviction": "Engine conviction",
-          "C": "Conclusion C", "kappa_shrunk": "After κ shrink"}
+_ORDINAL = {5: "fifth", 10: "tenth", 20: "twentieth"}
+_STAGE = {"forecast": "Aarambh forecast", "valuation_head": "Valuation gap",
+          "engine_conviction": "Zone score, + = bullish",
+          "C": "Aarambh's lean", "kappa_shrunk": "After the shrink"}
 
 TOOLTIPS = {
     "pillar": (
         "The top-down pillar: the average of Aarambh's four inputs — its forecast, how stretched that "
-        "forecast is across lookbacks, lookback zone breadth and lookback cut crossings — each "
-        "standardized against its own past, then re-standardized. + = bullish. It is one of the three "
-        "pillars the Nishkarsh read averages."
+        "forecast is across lookbacks, lookback zone breadth and lookback cut crossings — each against its own "
+        "past, and the average against its own past again. σ counts standard deviations; above 0 is bullish. It is one "
+        "of the three pillars the Nishkarsh read averages."
     ),
     "forecast": (
-        "Aarambh's walk-forward forecast of the next sessions' change, standardized against its own "
-        "earlier forecasts. Every forecast was made by models that had not seen its outcome: they are "
-        "refitted on a schedule, on rows whose outcomes were already known, with a purge gap."
+        "Aarambh's forecast of the change over the next sessions, against its own earlier forecasts. Every "
+        "forecast was made by models that had not seen its outcome. A forecast below its own average reads below 0 "
+        "even when it is of a rise."
     ),
     "extension": (
         "How far the forecast stands outside its own recent range, averaged across Aarambh's lookbacks "
@@ -69,29 +71,28 @@ TOOLTIPS = {
     ),
     "zone_breadth": (
         "Of Aarambh's lookbacks, the share reading the forecast in its bullish zone minus the share in "
-        "its bearish zone (points), standardized against its own past."
+        "its bearish zone (points), against its own past."
     ),
     "ic": (
-        "Rank correlation of the top-down pillar with the Nifty's forward return over the horizon, "
-        "scored on non-overlapping windows on dates both systems read. 0 = no skill."
+        "How well the top-down pillar ranked the Nifty's moves that followed (a rank correlation, IC), on windows that "
+        "do not overlap, on dates both systems read: 0 = not at all, +1 = perfectly."
     ),
     "windows": (
-        "The forecast is refitted on a schedule; each refit trains only on rows whose outcomes were "
-        "known by then, so no forecast is graded on data it was fitted to."
+        "How many times the forecast has been fitted afresh as time went on. Each fit uses only sessions whose outcome "
+        "was known by then, so no forecast is graded on data it was fitted to."
     ),
-    "oos": "Rows that carry a genuine out-of-sample forecast. Everything before the first one is training history.",
+    "oos": "Sessions with a forecast made before its outcome was known. Everything before the first one is history to learn from.",
     "skill": (
-        "Out-of-sample R² of the forecast against simply predicting no change over the horizon. Below 0, "
-        "predicting no change did better on squared error — a forecast can still rank days usefully "
-        "(the walk-forward IC) while losing here."
+        "How much smaller the forecast's squared errors were than those of a plain rule (R²): 1 = no error, 0 = no "
+        "better, below 0 = the plain rule did better. A forecast can still rank days usefully while losing here."
     ),
     "spread": (
-        "How far apart the ensemble's models (Ridge, Huber, ElasticNet and PCA-OLS, equal weights) put "
-        "today's forecast. Wide = the models disagree about the forecast itself."
+        "How far apart the four models (Ridge, Huber, ElasticNet and PCA-OLS, equal weights) put the latest forecast: "
+        "the standard deviation of the four. Wide = they disagree about the forecast itself."
     ),
     "purge": (
-        "Rows left out between each training window and the forecast it makes — the forecast horizon — "
-        "so overlapping outcomes cannot leak from training into the forecast."
+        "Sessions left out between what a fit learns from and the forecast it makes. Their outcomes were not yet known, "
+        "and using them would have let the forecast see its own."
     ),
 }
 
@@ -131,8 +132,7 @@ def _pct(log_change) -> float | None:
 
 def _answer(td, zf, fc_pct, forward: bool, h: int, target: str) -> str:
     if td is None:
-        return ("Aarambh forecasts the Nifty from the top down; there is no top-down reading for the latest "
-                "date of this run.")
+        return "Aarambh has no top-down reading for the latest date of this run."
     lean = lean_phrase(td)
     tail = (f"the top-down pillar reads {signed(td, '+.2f')}σ: "
             + (f"it {lean}." if lean != "no lean" else "it has no lean."))
@@ -152,21 +152,21 @@ def _read_items(td, z: dict, fr_last, fc_pct, forward, h, edge) -> list[dict]:
     return [
         {"label": "Top-Down Pillar", "value": f"{signed(td, '+.2f')}σ" if td is not None else "—",
          "subtext": f"{lean} · one of three pillars" if lean else "no reading for the latest date",
-         "color_class": tone_of(td, 0.5), "tooltip": TOOLTIPS["pillar"]},
+         "color_class": tone_of(td, PILLAR_NO_LEAN), "tooltip": TOOLTIPS["pillar"]},
         {"label": "Forecast", "value": f"{signed(z.get('forecast'), '+.2f')}σ" if z.get("forecast") is not None
          else "—",
          "subtext": ((f"{signed(fc_pct, '+.2f')}% over the next {h} sessions" if fc_pct is not None
-                      else f"next {h} sessions, standardized") if forward else LEVELS_TAG),
-         "color_class": tone_of(z.get("forecast"), 0.5), "tooltip": TOOLTIPS["forecast"]},
+                      else f"next {h} sessions, against its own past") if forward else LEVELS_TAG),
+         "color_class": tone_of(z.get("forecast"), PILLAR_NO_LEAN), "tooltip": TOOLTIPS["forecast"]},
         {"label": "Forecast Extension", "value": f"{signed(z.get('extension'), '+.2f')}σ"
          if z.get("extension") is not None else "—",
-         "subtext": (f"raw {signed(ext, '+.2f')} · across lookbacks" if ext is not None else "across lookbacks"),
-         "color_class": tone_of(z.get("extension"), 0.5), "tooltip": TOOLTIPS["extension"]},
+         "subtext": (f"average {signed(ext, '+.2f')} across lookbacks" if ext is not None else "across lookbacks"),
+         "color_class": tone_of(z.get("extension"), PILLAR_NO_LEAN), "tooltip": TOOLTIPS["extension"]},
         {"label": "Lookback Zone Breadth", "value": f"{signed(z.get('zone_breadth_a'), '+.2f')}σ"
          if z.get("zone_breadth_a") is not None else "—",
-         "subtext": (f"{signed(zb, '+.0f')} pts · bullish − bearish lookbacks" if zb is not None
-                     else "bullish − bearish lookbacks"),
-         "color_class": tone_of(z.get("zone_breadth_a"), 0.5), "tooltip": TOOLTIPS["zone_breadth"]},
+         "subtext": (f"{signed(zb, '+.0f')} pts · bullish less bearish lookbacks" if zb is not None
+                     else "bullish less bearish lookbacks"),
+         "color_class": tone_of(z.get("zone_breadth_a"), PILLAR_NO_LEAN), "tooltip": TOOLTIPS["zone_breadth"]},
         ic_card(edge, "top-down pillar", h, TOOLTIPS["ic"]),
     ]
 
@@ -183,8 +183,7 @@ def _forecast_chart(fr: pd.DataFrame, nifty: pd.Series, ts: pd.DataFrame, forwar
     if len(pw) < MIN_SESSIONS:
         render_empty_state(
             "Building top-down history",
-            "The pillar is standardized against its own past, which needs a few weeks of readings in this "
-            "window before it is drawn. Widen the chart window, or run again once more history exists.",
+            f"Fewer than {MIN_SESSIONS} sessions with a top-down reading fall in this window. Widen the chart window.",
             eyebrow="Aarambh")
         return
     start = pw.index.min()
@@ -231,13 +230,13 @@ def _inputs_chart(fr: pd.DataFrame) -> None:
     """The four oriented inputs' z, one row each, on the pillar's dates."""
     cols = [f"z_{cid}" for cid, _ in INPUTS]
     if not set(cols) <= set(fr.columns):
-        render_empty_state("No input history", "This run published no top-down inputs.", eyebrow="Aarambh")
+        render_empty_state("No input history", "This run finished without the top-down inputs.", eyebrow="Aarambh")
         return
     w = window_slice(fr[cols].apply(pd.to_numeric, errors="coerce")).dropna(how="all")
     if len(w) < MIN_SESSIONS:
         render_empty_state("Building input history",
-                           "Each input is standardized against its own past and needs a few weeks of readings in "
-                           "this window before it is drawn.", eyebrow="Aarambh")
+                           f"Fewer than {MIN_SESSIONS} sessions with these inputs fall in this window. Widen the chart "
+                           "window.", eyebrow="Aarambh")
         return
     fig = make_subplots(rows=len(INPUTS), cols=1, shared_xaxes=True, vertical_spacing=0.04)
     x = list(w.index)
@@ -250,9 +249,8 @@ def _inputs_chart(fr: pd.DataFrame) -> None:
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_STACKED - 80, show_legend=False))
     for i, (_, lab) in enumerate(INPUTS, start=1):
         style_axes(fig, y_title=lab, row=i, col=1)
-    render_chart_panel(fig, "aarambh_inputs", units="input z · + = bullish",
-                       footer=esc("Each input is standardized against its own past only; the pillar is their "
-                                  "average, re-standardized."))
+    render_chart_panel(fig, "aarambh_inputs", units="σ against its own past · above 0 bullish",
+                       footer=esc("The pillar is the average of the four, against its own past again."))
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -264,10 +262,10 @@ def quality_items(aarambh: dict, spread_today, forward: bool, h: int) -> list[di
     a = _d(aarambh)
     wf, ms = _d(a.get("wf_meta")), _d(a.get("model_stats"))
     chunks, starved, fb = num(wf.get("chunks_total")), num(wf.get("chunks_skipped_starved")), num(wf.get("chunks_fallback"))
-    wsub = (f"refit every {fmt(wf.get('refit'), '.0f')} rows · train {fmt(wf.get('min_train'), ',.0f')}–"
+    wsub = (f"every {fmt(wf.get('refit'), '.0f')} sessions, on {fmt(wf.get('min_train'), ',.0f')}–"
             f"{fmt(wf.get('max_train'), ',.0f')}")
     if (starved or 0) > 0 or (fb or 0) > 0:
-        wsub = f"{fmt(starved, '.0f')} starved · {fmt(fb, '.0f')} fallback"
+        wsub = f"{fmt((starved or 0) + (fb or 0), '.0f')} of them made no forecast"
     valid, rows = num(a.get("valid")), num(a.get("rows"))
     skill = num(ms.get("r2_vs_rw"))
     base = "no change" if forward else "random walk"
@@ -275,31 +273,32 @@ def quality_items(aarambh: dict, spread_today, forward: bool, h: int) -> list[di
     sp = num(spread_today)
     purge = num(wf.get("purge"))
     if forward:
-        sp_val = f"{sp * 1e4:.0f} bps" if sp is not None else "—"
-        sp_sub = f"average {avg * 1e4:.0f} bps · four models" if avg is not None else "four models"
+        sp_val = f"{sp * 100:.2f} pts" if sp is not None else "—"      # percentage points of the forecast change
+        sp_sub = f"average {avg * 100:.2f} · between four models" if avg is not None else "between four models"
     else:
         sp_val = fmt(sp, ".2f")
-        sp_sub = f"target units · average {fmt(avg, '.2f')}"
+        sp_sub = f"in the target's units · average {fmt(avg, '.2f')}"
     return [
-        {"label": "Walk-Forward Windows", "value": fmt(chunks, ",.0f"), "subtext": wsub,
+        {"label": "Fits So Far", "value": fmt(chunks, ",.0f"), "subtext": wsub,
          "color_class": "warning" if (starved or 0) > 0 or (fb or 0) > 0 else "neutral",
          "tooltip": TOOLTIPS["windows"]},
-        {"label": "Out-of-Sample Rows", "value": fmt(valid, ",.0f"),
-         "subtext": (f"of {fmt(rows, ',.0f')} · from {pretty_date(a.get('first_valid'))}" if rows is not None
-                     else "rows with a genuine forecast"),
+        {"label": "Out-of-Sample Forecasts", "value": fmt(valid, ",.0f"),
+         "subtext": (f"of {fmt(rows, ',.0f')} sessions · from {pretty_date(a.get('first_valid'))}" if rows is not None
+                     else "sessions with a forecast"),
          "color_class": "neutral", "tooltip": TOOLTIPS["oos"]},
-        {"label": f"Skill vs {base.title()}", "value": signed(skill, "+.3f"),
+        {"label": f"Skill Over {base.title()}", "value": signed(skill, "+.3f"),
          "subtext": (f"below 0: {base} did better" if skill is not None and skill < 0
-                     else f"beats predicting {base}" if skill is not None else "not measured"),
+                     else f"better than predicting {base}" if skill is not None and skill > 0
+                     else f"no better than predicting {base}" if skill is not None else "not measured"),
          "color_class": ("success" if skill is not None and skill > 0 else
                          "warning" if skill is not None and skill > -0.05 else
                          "danger" if skill is not None else "neutral"),
          "tooltip": TOOLTIPS["skill"]},
-        {"label": "Ensemble Spread", "value": sp_val, "subtext": sp_sub, "color_class": "info",
+        {"label": "Spread Between Models", "value": sp_val, "subtext": sp_sub, "color_class": "info",
          "tooltip": TOOLTIPS["spread"]},
-        {"label": "Purge", "value": f"{purge:.0f} rows" if purge is not None else "—",
-         "subtext": (f"= the {h}-session horizon" if forward and purge is not None and purge >= h
-                     else "levels fit — no forward purge" if not forward else "gap before each forecast"),
+        {"label": "Gap Before Forecast", "value": f"{purge:.0f} sessions" if purge is not None else "—",
+         "subtext": ("as long as the forecast looks ahead" if forward and purge is not None and purge >= h
+                     else "not needed without a forecast" if not forward else "shorter than the forecast looks ahead"),
          "color_class": "success" if forward and purge is not None and purge >= h else "neutral",
          "tooltip": TOOLTIPS["purge"]},
     ]
@@ -328,11 +327,12 @@ def backtest_table(bt) -> pd.DataFrame:
     if _d(b.get("nonoverlap_reference")):
         rows.append((f"{fmt(b.get('reference_bps'), 'g')} bps · separate periods", _d(b["nonoverlap_reference"])))
     out = [{"Cost": lab, "Gross Sharpe": num(r.get("gross_sharpe")), "Net Sharpe": num(r.get("net_sharpe")),
-            "HAC t": num(r.get("t")),
-            "Return / yr %": (num(r.get("ann_return")) * 100.0 if num(r.get("ann_return")) is not None else None),
-            "Turnover / yr": num(r.get("turnover_per_year")), "Break-even bps": num(r.get("breakeven_bps")),
-            "Days": int(num(r.get("n")) or 0)} for lab, r in rows]
-    cols = ["Cost", "Gross Sharpe", "Net Sharpe", "HAC t", "Return / yr %", "Turnover / yr", "Break-even bps", "Days"]
+            "t-statistic": num(r.get("t")),
+            "Return a year %": (num(r.get("ann_return")) * 100.0 if num(r.get("ann_return")) is not None else None),
+            "Turnover a year": num(r.get("turnover_per_year")), "Break-even bps": num(r.get("breakeven_bps")),
+            "Sessions": int(num(r.get("n")) or 0)} for lab, r in rows]
+    cols = ["Cost", "Gross Sharpe", "Net Sharpe", "t-statistic", "Return a year %", "Turnover a year",
+            "Break-even bps", "Sessions"]
     df = pd.DataFrame(out, columns=cols)
     for c in cols[1:-1]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -363,7 +363,7 @@ def render_aarambh_page() -> None:
     render_section_header("Aarambh — The Top-Down Forecast", _answer(td, z.get("forecast"), fc_pct, forward, h, target),
                           icon="trending", accent="violet")
     if not con or fr.empty:
-        render_empty_state("No Aarambh read for this run", "The run published no top-down forecast to show.",
+        render_empty_state("No Aarambh read for this run", "The run finished without a top-down forecast.",
                            eyebrow="Aarambh")
         return
     render_kpi_strip(_read_items(td, z, fr_last, fc_pct, forward, h, edge), max_cols=5, key="aarambh-read")
@@ -375,10 +375,10 @@ def render_aarambh_page() -> None:
         "Forecast & The Nifty",
         (f"Top: the {name} ({lvl:,.2f} on {pretty_date(nifty.index[-1])}). " if lvl is not None else
          f"Top: the {name}. ")
-        + (f"Bottom: the top-down pillar ({signed(td, '+.2f')}σ today), + = bullish — green above zero, red "
-           if td is not None else "Bottom: the top-down pillar, + = bullish — green above zero, red ")
-        + f"below; inside the shaded ±{PILLAR_NO_LEAN:g}σ band it has no lean, beyond ±{DEEP_Z:g}σ (dotted) it "
-          "is unusually stretched for itself."
+        + (f"Bottom: the top-down pillar ({signed(td, '+.2f')}σ on the latest date), "
+           if td is not None else "Bottom: the top-down pillar, ")
+        + f"bullish above zero (green) and bearish below (red). Inside the shaded ±{PILLAR_NO_LEAN:g}σ it has no lean; "
+          f"beyond ±{DEEP_Z:g}σ (dotted) it is unusually far from its own average."
         + ("" if forward else f" {target[:1].upper() + target[1:]} and its fair value are drawn as context "
                               f"(right axis): {LEVELS_TAG}."),
         icon="trending", accent="violet",
@@ -386,17 +386,17 @@ def render_aarambh_page() -> None:
     if "P_top_down" in fr.columns:
         _forecast_chart(fr, nifty, ts, forward, name, target)
     else:
-        render_empty_state("No top-down pillar", "This run published no top-down pillar to draw.", eyebrow="Aarambh")
+        render_empty_state("No top-down pillar", "This run finished without a top-down pillar.", eyebrow="Aarambh")
 
     have = [(lab, z.get(cid)) for cid, lab in INPUTS if z.get(cid) is not None]
     biggest = max(have, key=lambda t: abs(t[1])) if have else None
     render_section_header(
         "Its Inputs",
-        ("The pillar is the average of four inputs, each standardized against its own past (+ = bullish): today "
+        ("The pillar is the average of four inputs, each against its own past, above 0 bullish: "
          + ", ".join(f"{lab.lower()} {signed(v, '+.2f')}σ" for lab, v in have)
          + (f" — the largest is {biggest[0].lower()}." if biggest else ".")) if have else
         "The pillar is the average of four inputs — the forecast, its extension, lookback zone breadth and "
-        "lookback cut crossings — each standardized against its own past (+ = bullish).",
+        "lookback cut crossings — each against its own past, above 0 bullish.",
         icon="layers", accent="violet",
     )
     _inputs_chart(fr)
@@ -408,35 +408,38 @@ def render_aarambh_page() -> None:
         "Model Quality",
         (f"Does the walk-forward forecast beat {base}? Its out-of-sample skill is {signed(skill, '+.3f')} — "
          + (f"{base} did better on squared error, so read its ranking (the edge below), not its size."
-            if skill < 0 else f"it beats {base} out of sample.")) if skill is not None else
+            if skill < 0 else f"it beats {base} out of sample." if skill > 0 else f"no better and no worse than {base}.")) if skill is not None else
         f"Does the walk-forward forecast beat {base}? No out-of-sample skill was measured this run.",
         icon="cpu", accent="violet",
     )
     render_kpi_strip(quality_items(a, sp_today, forward, h), max_cols=5, key="aarambh-quality")
 
+    stages, bt = stage_table(con.get("chain")), backtest_table(con.get("backtest"))
     ic = num(_d(edge).get("ic"))
     pos, nb = int(num(_d(edge).get("positive_blocks")) or 0), int(num(_d(edge).get("scored_blocks")) or 0)
     render_section_header(
         "Walk-Forward Edge",
         f"When the top-down pillar leaned one way, did the Nifty move that way over the next {h} sessions? "
-        + (f"On {int(num(_d(edge).get('n')) or 0):,} non-overlapping windows its IC is {signed(ic, '+.3f')}"
-           + (f", positive in {pos} of {nb} periods." if nb else ".") if ic is not None else
-           "Not graded yet — it needs dates both systems read.")
-        + " Below it, Aarambh's own stages and a cost-aware backtest.",
+        + (f"On {plural(_d(edge).get('n'), 'window')} that do not overlap its IC is {signed(ic, '+.3f')}"
+           + (f", positive in {pos} of {nb} years." if nb else ".") if ic is not None else
+           "Not graded yet.")
+        + (" Below it, how each stage of the forecast did." if not stages.empty and bt.empty else
+           " Below it, how each stage of the forecast did, and what trading it would have earned after costs."
+           if not stages.empty else ""),
         icon="trending", accent="violet",
     )
     render_edge_panel(edge, "aarambh", what="the top-down pillar")
-    stages = stage_table(con.get("chain"))
     if not stages.empty:
         render_sub_header("Stage by Stage")
-        render_table_panel(stages, "aarambh-stages", units=f"non-overlapping {h}d IC", windowed=False,
+        render_table_panel(stages, "aarambh-stages", units=f"IC on windows of {h} sessions", windowed=False,
                            col_precision={"IC": 3}, sign_color_cols={"IC"}, max_height=240,
-                           footer=esc("Accuracy at each stage of the forecast, on the same windows."))
-    bt = backtest_table(con.get("backtest"))
+                           footer=esc("Each stage against the Nifty's move over the next sessions, on the same windows. The zone score counts how "
+                                      "many lookbacks find the forecast stretched; Aarambh's lean is the forecast on a scale of −100 to +100."))
     if not bt.empty:
         render_sub_header("Cost-Aware Backtest")
-        render_table_panel(bt, "aarambh-backtest", units="position = C / 100 · staggered tranches", windowed=False,
-                           sign_color_cols={"Net Sharpe", "Return / yr %"}, max_height=280,
-                           col_labels={"Return / yr %": "Return / yr %", "HAC t": "HAC t"},
-                           footer=esc(f"A long/short book sized by the conclusion C, held {h} sessions in "
-                                      "staggered tranches; costs are per unit of turnover."))
+        render_table_panel(bt, "aarambh-backtest", units="by trading cost", windowed=False,
+                           sign_color_cols={"Net Sharpe", "Return a year %"}, max_height=280,
+                           col_labels={"Return a year %": "Return a year %", "t-statistic": "t-statistic"},
+                           footer=esc(f"A long or short position in the Nifty, sized by Aarambh's lean; each session a {_ORDINAL.get(h, f'{h}th')} of it is renewed and "
+                                      f"held {h} sessions. bps are hundredths of a percent of what is traded. In the last row one "
+                                      "position is held at a time, so no two overlap."))

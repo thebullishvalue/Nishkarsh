@@ -516,7 +516,7 @@ def panel_foot(key: str, note: str = ""):
     return foot
 
 
-def default_chart_context(units: str = "", windowed: bool = True) -> str:
+def default_chart_context(units: str = "", windowed: bool | None = True) -> str:
     """The context line every chart panel gets for free: instrument · window.
 
     Read from session state rather than threaded through every call site,
@@ -526,11 +526,12 @@ def default_chart_context(units: str = "", windowed: bool = True) -> str:
     ``windowed=False`` for panels the chart window does not frame (an edge
     graded over the whole history, today's driver snapshot): they used to
     print "6M" in their header like every other panel, a claim about the
-    data on them that was false.
+    data on them that was false. ``windowed=None`` names no span: the units say it
+    themselves ("the latest date", "last 60 sessions"), and "full history" was false there.
     """
     parts = [
         str(st.session_state.get("active_target", "") or "").upper(),
-        str(st.session_state.get("tf_selected", "") or "") if windowed else "full history",
+        str(st.session_state.get("tf_selected", "") or "") if windowed else "" if windowed is None else "full history",
     ]
     if units:
         parts.append(units)
@@ -548,7 +549,7 @@ def render_chart_panel(
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
     window: bool = False,
-    windowed: bool = True,
+    windowed: bool | None = True,
 ) -> None:
     """Render a Plotly figure inside the shared panel chrome.
 
@@ -641,7 +642,7 @@ def render_table_panel(
     chip: "tuple[str, str] | None" = None,
     footer: str = "",
     window: bool = False,
-    windowed: bool = True,
+    windowed: bool | None = True,
     actions=None,
     **table_kwargs,
 ) -> None:
@@ -1139,7 +1140,7 @@ def render_hero_card(verdict: dict) -> None:
     ic_text = f"walk-forward IC {signed(ic, '+.3f')}" if ic is not None else "no walk-forward read"
     nb = int(num(trust.get("n_blocks")) or 0)
     if nb:
-        ic_text += f" · {int(num(trust.get('positive_blocks')) or 0)}/{nb} periods +"
+        ic_text += f" · {int(num(trust.get('positive_blocks')) or 0)} of {nb} years positive"
     side = _str(v.get("signal_class"), "flat")
     side = side if side in ("bull", "bear", "flat") else "flat"
     strength_color = {"bull": "var(--long)", "bear": "var(--short)"}.get(side, "var(--ink-tertiary)")
@@ -1167,7 +1168,7 @@ def render_hero_card(verdict: dict) -> None:
         f'<div class="hero-card {side}">'
         f'<div class="hero-top">'
         f'<div class="hero-signal-block">'
-        f'<div class="hero-eyebrow">{esc(v.get("eyebrow") or "Nishkarsh · 10-day read")}</div>'
+        f'<div class="hero-eyebrow">{esc(v.get("eyebrow") or "Nishkarsh · 10-session read")}</div>'
         f'<div class="hero-signal">{esc(v.get("signal") or "NO READ")}</div>'
         f'</div>'
         f'<div class="hero-conviction-block">'
@@ -1201,16 +1202,21 @@ def render_hero_card(verdict: dict) -> None:
 # ``convergence.nishkarsh.edge_contract``). One function computes it and one
 # component draws it, so "edge" cannot mean four things on four pages.
 
+IC_HELP = ("How well the lean ranked the Nifty's moves that followed (a rank correlation, IC): 0 = not at all, "
+           "+1 = perfectly, below 0 = the wrong way round. Windows do not overlap. The ± is one standard "
+           "error, how much of the figure can be chance: under two of them it is within noise.")
+
+
 def edge_summary_text(edge: dict | None, what: str) -> str:
     """One sentence for an edge read — the footer under its chart."""
     if not edge or num(edge.get("ic")) is None:
         return f"Not enough scored history to grade {what} yet."
     se = num(edge.get("se"))
     pos, nb = edge_periods(edge)
-    return (f"{what[0].upper() + what[1:]}: non-overlapping {edge.get('horizon', '?')}-day IC "
+    return (f"{what[0].upper() + what[1:]}: IC "
             f"{signed(edge['ic'], '+.3f')}" + (f" ± {se:.3f}" if se is not None else "")
-            + f" over {int(num(edge.get('n')) or 0):,} windows"
-            + (f"; {pos} of {nb} periods positive." if nb else "."))
+            + f" over {plural(edge.get('n'), 'window')} of {edge.get('horizon', '?')} sessions"
+            + (f"; {pos} of {nb} years positive." if nb else "."))
 
 
 def _period_span(start, end, *, two_lines: bool = False) -> str:
@@ -1238,9 +1244,8 @@ def render_edge_panel(edge: dict | None, key: str, *, what: str, show_chart: boo
     if ic is None:
         render_empty_state(
             "Not yet graded",
-            f"{what[0].upper() + what[1:]} has too little scored history for a "
-            f"non-overlapping walk-forward read.",
-            eyebrow="Edge",
+            f"{what[0].upper() + what[1:]} needs more finished windows, on dates both systems read, before it can be graded.",
+            eyebrow="Walk-forward edge",
         )
         return
     tier, chip = edge_tier(ic)
@@ -1254,17 +1259,14 @@ def render_edge_panel(edge: dict | None, key: str, *, what: str, show_chart: boo
             "no_edge": "danger"}.get(tier, "neutral")
     render_kpi_strip([
         {"label": "Walk-Forward IC", "value": signed(ic, "+.3f"),
-         "subtext": f"{chip} · ± {se:.3f} (1 SE)" if se is not None else chip,
+         "subtext": f"{chip.capitalize()} · ± {se:.3f}" if se is not None else chip.capitalize(),
          "color_class": tone,
-         "tooltip": ("Rank correlation of the lean with the forward return over the "
-                     "horizon, scored on non-overlapping windows. 0 = no skill; the SE "
-                     "says how much of the number is sampling noise.")},
-        {"label": "Positive Periods", "value": f"{pos}/{n_scored}" if n_scored else "—",
-         "subtext": "Durability across regimes — one good period is not an edge.",
-         "color_class": ("success" if n_scored and pos > n_scored * 0.6
-                         else "warning" if n_scored and pos >= n_scored * 0.5 else "danger")},
+         "tooltip": IC_HELP},
+        {"label": "Positive Years", "value": f"{pos}/{n_scored}" if n_scored else "—",
+         "subtext": "calendar years with an IC above zero",
+         "color_class": "neutral"},             # a handful of years is a description, not a test: no colour of its own
         {"label": "Windows Scored", "value": f"{int(num(edge.get('n')) or 0):,}",
-         "subtext": f"one per {edge.get('horizon', '?')} sessions, no two overlapping",
+         "subtext": f"{edge.get('horizon', '?')} sessions each, no overlap",
          "color_class": "neutral"},
     ], max_cols=3, key=f"edge-{key}")
     if show_chart and blocks:
@@ -1288,7 +1290,7 @@ def render_edge_panel(edge: dict | None, key: str, *, what: str, show_chart: boo
         years = [{str(b.get("start"))[:4], str(b.get("end"))[:4]} for b in blocks]
         if all(len(y) == 1 for y in years) and len({min(y) for y in years}) == len(years):
             fig.update_xaxes(tickmode="array", tickvals=list(fig.data[0].x), ticktext=[min(y) for y in years], type="category")
-        render_chart_panel(fig, f"edge-{key}", units="IC per period", windowed=False,
+        render_chart_panel(fig, f"edge-{key}", units="IC per calendar year", windowed=False,
                            footer=html_mod.escape(edge_summary_text(edge, what)))
 
 

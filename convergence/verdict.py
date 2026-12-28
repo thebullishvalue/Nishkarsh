@@ -40,7 +40,8 @@ from core.config import (
     NIRNAY_SIGN,
 )
 
-__all__ = ["build_read_verdict", "edge_tier", "explain_read", "lean_word", "precedent_line", "track_record",
+__all__ = ["build_read_verdict", "edge_tier", "explain_read", "lean_word", "p_text", "precedent_line", "read_text",
+           "track_record",
            "verdict_texts", "VERDICT_KEYS", "PILLARS"]
 
 SCHEMA = "nishkarsh.verdict/1"
@@ -53,7 +54,7 @@ SYNTH_BANNER = "SYNTHETIC DEMO DATA — not market data; no conclusion here is a
 NKO_TIER_WORD = {"STRONG": "strongly", "MODERATE": "moderately", "WEAK": "mildly"}
 # component id → (plain label, what it reads). + = bullish for every component.
 NKO_COMPONENT_PLAIN = {
-    "forecast": ("Aarambh's forecast", "the forecast of the next trading days, standardized"),
+    "forecast": ("Aarambh's forecast", "the forecast of the next sessions, standardized"),
     "extension": ("Forecast extension", "how stretched the forecast is against its recent range"),
     "zone_breadth_a": ("Lookback zone breadth", "lookbacks in the bullish zone minus the bearish zone"),
     "crossings_a": ("Lookback cut crossings", "fresh bullish minus bearish crossings across lookbacks"),
@@ -76,8 +77,10 @@ _PILLAR_INPUTS = {
 }
 PILLAR_PHRASE = {
     "top_down": ("Aarambh's top-down view leaning up", "Aarambh's top-down view leaning down"),
-    "bottom_up": ("broad strength in the Nifty's stocks", "broad weakness in the Nifty's stocks"),
-    "agreement": ("both systems leaning bullish together", "both systems leaning bearish together"),
+    # Each pillar is measured against its own past, so its phrase says no more than that: "both systems leaning
+    # bearish together" was untrue of one such session in thirty.
+    "bottom_up": ("the Nifty's stocks, stronger than usual", "the Nifty's stocks, weaker than usual"),
+    "agreement": ("the systems' agreement, more bullish than usual", "the systems' agreement, more bearish than usual"),
 }
 PILLAR_SUBJECT = {"top_down": "Aarambh's top-down view", "bottom_up": "the stocks", "agreement": "their agreement"}
 GATE_TITLES = {"top_down": "Top-down", "bottom_up": "Bottom-up", "agreement": "Agreement", "edge": "Edge",
@@ -165,6 +168,28 @@ def signed(x, spec: str = "+.2f") -> str:
     return _fmt(x, spec).replace("-", "−")
 
 
+def p_text(p) -> str:
+    """A p-value to two decimals, or to as many as show which side of EDGE_ALPHA it is: 0.049 is not "0.05"."""
+    v = _num(p)
+    if v is None:
+        return "—"
+    if v < 0.001:
+        return "below 0.001"
+    dp = 2
+    while dp < 5 and ((round(v, dp) < EDGE_ALPHA) != (v < EDGE_ALPHA) or round(v, dp) == 0):
+        dp += 1
+    return f"{v:.{dp}f}"
+
+
+def read_text(v) -> str:
+    """The read as a whole number, or with the decimals that show its band: 29.7 is not "+30", where moderate starts."""
+    x = _num(v)
+    dp = 0
+    while x is not None and dp < 2 and nko_tier_of(round(x, dp)) != nko_tier_of(x):
+        dp += 1
+    return signed(x, f"+.{dp}f")
+
+
 def plural(n, word: str) -> str:
     v = _num(n)
     if v is None:
@@ -237,11 +262,13 @@ def _strength_word(z: float) -> str:
 
 
 def _lead_input(k: dict, pillar: str) -> str:
+    """The pillar's largest input on the pillar's own side (one that leans the other way does not lead it)."""
+    side = _num(_d(k.get("pillars")).get(pillar)) or 0.0
     comps = [_d(c) for c in _list(k.get("components")) if _d(c).get("pillar") == pillar]
     if len(comps) < 2:
         return ""
     zs = [(c, _num(c.get("z"))) for c in comps]
-    zs = [(c, z) for c, z in zs if z is not None]
+    zs = [(c, z) for c, z in zs if z is not None and z * side > 0]
     if not zs:
         return ""
     c, z = max(zs, key=lambda t: abs(t[1]))
@@ -249,7 +276,7 @@ def _lead_input(k: dict, pillar: str) -> str:
 
 
 def explain_read(k) -> str:
-    """ONE sentence on why today's read is what it is, from its pillars (and the largest input)."""
+    """ONE sentence on why the read is what it is, from its pillars (and the largest input)."""
     k = _d(k)
     v = _num(k.get("value"))
     if v is None or not -100.0 <= v <= 100.0:
@@ -260,15 +287,19 @@ def explain_read(k) -> str:
     if not two:
         td = z["top_down"]
         if td is None:
-            return "Top-down only today, and Aarambh has no reading for this date."
-        return (f"Top-down only today — Nirnay has no stock data for this date — so the read is Aarambh's "
-                f"alone, its forecast leaning {'up' if td >= 0 else 'down'} (top-down {signed(td, '+.1f')})"
-                f"{_lead_input(k, 'top_down')}.")
+            return "Top-down only, and Aarambh has no reading for this date."
+        lean = "with no lean" if abs(td) < _Z_LEAN else f"leaning {'up' if td >= 0 else 'down'}"
+        return (f"Top-down only: Nirnay has no stock data for this date, so the read is Aarambh's alone, {lean} "
+                f"(top-down {signed(td, '+.1f')}){_lead_input(k, 'top_down')}.")
     parts = {p: f"{('top-down', 'bottom-up', 'agreement')[i]} {signed(z[p], '+.1f')}" for i, p in enumerate(PILLARS)
              if z[p] is not None}
     if nko_tier_of(v) == "NO LEAN":
-        return "The pillars roughly cancel out — " + ", ".join(parts.values()) + "."
-    have = [p for p in PILLARS if z[p] is not None]
+        return "The pillars' average is close to its usual level: " + ", ".join(parts.values()) + "."
+    # The read is their average against its own past: a pillar that leans the other way cannot drive it.
+    have = [p for p in PILLARS if z[p] is not None and z[p] * v > 0 and abs(z[p]) >= _Z_LEAN]
+    if not have:
+        return (f"No pillar leans that way by itself; their average is {'above' if v > 0 else 'below'} its usual level: "
+                + ", ".join(parts.values()) + ".")
     lead = max(have, key=lambda p: abs(z[p]))
     zl = z[lead]
     head = f"Driven by {PILLAR_PHRASE[lead][0 if zl >= 0 else 1]} ({parts[lead]}){_lead_input(k, lead)}"
@@ -280,6 +311,8 @@ def explain_read(k) -> str:
     if zo is None:
         return head + "."
     plural_subject = other == "bottom_up"
+    if abs(zo) < _Z_LEAN:
+        return head + f"; {PILLAR_SUBJECT[other]} {'have' if plural_subject else 'has'} no lean ({signed(zo, '+.1f')})."
     agree = (zo >= 0) == (zl >= 0)
     verb = ("agree" if plural_subject else "agrees") if agree else ("disagree" if plural_subject else "disagrees")
     return head + f"; {PILLAR_SUBJECT[other]} {verb} {_strength_word(zo)} ({signed(zo, '+.1f')})."
@@ -293,9 +326,9 @@ def _streak_text(k: dict) -> str:
         return ""
     n_i = int(n)
     if side == "NO LEAN":
-        return "no lean today" if n_i == 1 else f"no lean for {plural(n_i, 'session')}"
+        return "no lean this session" if n_i == 1 else f"no lean for {plural(n_i, 'session')}"
     word = side.lower()
-    return f"turned {word} today" if n_i == 1 else f"{word} for {plural(n_i, 'session')}"
+    return f"turned {word} this session" if n_i == 1 else f"{word} for {plural(n_i, 'session')}"
 
 
 def track_record(k, h: int) -> dict:
@@ -305,10 +338,10 @@ def track_record(k, h: int) -> dict:
     status = status if status in NKO_STATUSES else "INSUFFICIENT_DATA"
     ev = _d(k.get("evidence"))
     n, ic, p = _num(ev.get("n")), _num(ev.get("ic")), _num(ev.get("p"))
-    periods = f"{int(n):,} past {h}-day periods" if n else f"past {h}-day periods"
+    periods = f"{int(n):,} past windows of {h} sessions" if n else f"past windows of {h} sessions"
     if status == "VALIDATED":
         text = (f"on {periods} this read has lined up with the Nifty's next move (accuracy {signed(ic, '+.3f')}, "
-                f"p {_fmt(p, '.2f')}), so its lean is a measured directional call.")
+                f"p {p_text(p)}), so its lean is a measured directional call.")
     elif status == "UNPROVEN":
         text = (f"on {periods} this read has not yet shown it anticipates the Nifty (accuracy {signed(ic, '+.3f')}). "
                 "It describes what the systems see, not where the market goes.")
@@ -318,31 +351,31 @@ def track_record(k, h: int) -> dict:
 
 
 def precedent_line(ph, read_dir: int = 0) -> dict:
-    """What followed reads like today's (``precedent["hero"]``). It VOTES only when its exact
+    """What followed reads like this one (``precedent["hero"]``). It VOTES only when its exact
     binomial p < EDGE_ALPHA; otherwise it is description."""
     ph = _d(ph)
     n, pos = _num(ph.get("n")), _num(ph.get("positive_pct"))
     if not n or n < 1 or pos is None:
         return {"state": "none", "votes": False, "n": 0, "k": 0, "p": None,
-                "text": "No past moments like today were found for this run."}
+                "text": "No past moments like this one were found for this run."}
     n_i = int(round(n))
     k = int(round(pos / 100.0 * n_i))
     u, p, med, hp = (_num(ph.get(x)) for x in ("unconditional_positive_pct", "binomial_p", "median", "horizon"))
     hz = f"{int(hp)} sessions" if hp is not None and hp >= 1 else "the horizon"
-    text = (f"In {n_i} past moments like today, the Nifty rose {k} time{'s' if k != 1 else ''} over the next {hz} "
+    text = (f"In {n_i} past moment{'s' if n_i != 1 else ''} like this one, the Nifty rose {k} time{'s' if k != 1 else ''} over the next {hz} "
             f"(usually {_fmt(u, '.0f', suffix='%')}) — median {signed(med, '+.1f')}%")
     out = {"n": n_i, "k": k, "p": p, "usual_pct": u, "median": med, "horizon": int(hp) if hp else None}
     if not (p is not None and p < EDGE_ALPHA and u is not None):
-        return out | {"state": "info", "votes": False, "text": text + f"; not significant (p {_fmt(p, '.2f')})."}
+        return out | {"state": "info", "votes": False, "text": text + f"; not significant (p {p_text(p)})."}
     lean = 1 if pos > u else -1 if pos < u else 0
     word = "a rise" if lean > 0 else "a fall" if lean < 0 else "neither way"
     if read_dir and lean:
-        state, rel = (("confirm", ", in line with today's read") if lean == read_dir
-                      else ("conflict", ", against today's read"))
+        state, rel = (("confirm", ", in line with the read") if lean == read_dir
+                      else ("conflict", ", against the read"))
     else:
         state, rel = "info", ""
     return out | {"state": state, "votes": True,
-                  "text": text + f"; significant (p {_fmt(p, '.2f')}) — these moments lean to {word}{rel}."}
+                  "text": text + f"; significant (p {p_text(p)}) — these moments lean to {word}{rel}."}
 
 
 # ── the gates ────────────────────────────────────────────────────────────────
@@ -389,12 +422,13 @@ def _edge_gate(k: dict, h: int) -> dict:
     p = _num(ev.get("p"))
     pos, nb = _num(edge.get("positive_blocks")), _num(edge.get("scored_blocks"))
     val = _gate(ic, -0.02, 0.15)
-    tone = "short" if val < 0.35 else "caution" if val < 0.75 else "long"
-    detail = (f"The read's non-overlapping {h}-day IC is {signed(ic, '+.3f')}"
+    # the tone goes with the word beside it: cut at two other points, "modest edge" was amber here and green on its card
+    tone = {"no_edge": "short", "marginal": "caution"}.get(tier, "long")
+    detail = (f"The read's walk-forward IC is {signed(ic, '+.3f')}"
               + (f" (± {se:.3f})" if se is not None else "")
-              + (f" over {int(n):,} periods" if n else "")
-              + (f", p {_fmt(p, '.2f')}" if p is not None else "")
-              + (f"; {int(pos)} of {int(nb)} years positive." if nb else "."))
+              + (f" over {int(n):,} windows of {h} sessions with no overlap" if n else "")
+              + (f", p {p_text(p)}" if p is not None else "")
+              + (f"; above zero in {int(pos or 0)} of {int(nb)} years." if nb else "."))
     return {"name": "edge", "title": "Edge", "value": val, "tone": tone, "label": chip.lower(),
             "detail": detail, "support": val}
 
@@ -403,7 +437,7 @@ def _precedent_gate(pr: dict, read_dir: int) -> dict:
     n, k = pr.get("n") or 0, pr.get("k") or 0
     if not n:
         return {"name": "precedent", "title": "Precedent", "value": 0.02, "tone": "neutral",
-                "label": "no precedent", "detail": pr.get("text", "No past moments like today were found."),
+                "label": "no precedent", "detail": pr.get("text", "No past moments like this one were found."),
                 "support": 0.5}
     share = k / n
     aligned = share if read_dir >= 0 else 1.0 - share
@@ -417,10 +451,10 @@ def _precedent_gate(pr: dict, read_dir: int) -> dict:
         label, tone, support = "descriptive", "neutral", 0.5
     u = pr.get("usual_pct")
     hz = pr.get("horizon")
-    detail = (f"{k} of {n} past moments like today rose over the next "
+    detail = (f"{k} of {n} past moments like this one rose over the next "
               + (f"{hz} sessions" if hz else "horizon")
               + (f", against {u:.0f}% usually" if _num(u) is not None else "")
-              + (f" (median {signed(pr.get('median'), '+.1f')}%; p {_fmt(pr.get('p'), '.2f')})"))
+              + (f" (median {signed(pr.get('median'), '+.1f')}%; p {p_text(pr.get('p'))})"))
     if not pr.get("votes"):
         detail += f" — not significant at p < {EDGE_ALPHA:g}, so it describes rather than votes."
     else:
@@ -465,7 +499,7 @@ def _build(conclusion, precedent_hero, synthetic, breadth, agreement_ratio, forw
     direction = "BULLISH" if side == "bull" else "BEARISH" if side == "bear" else "NEUTRAL"
     read_dir = 1 if side == "bull" else -1 if side == "bear" else 0
     two = k.get("two_system") is True
-    v_txt = signed(value, "+.0f")
+    v_txt = read_text(value)
     as_of = _date(k.get("as_of")) or _date(con.get("as_of"))
     run_as_of = _date(con.get("as_of"))
 
@@ -489,8 +523,8 @@ def _build(conclusion, precedent_hero, synthetic, breadth, agreement_ratio, forw
                      f"read — {_NO_CLAIM_TAIL}")
         else:
             limit = (f"Limited by its track record: walk-forward IC {signed(ic, '+.3f')}"
-                     + (f" over {int(n):,} periods" if n else "")
-                     + (f" (p {_fmt(p, '.2f')})" if p is not None else "")
+                     + (f" over {int(n):,} windows" if n else "")
+                     + (f" (p {p_text(p)})" if p is not None else "")
                      + f" — {_NO_CLAIM_TAIL}")
     else:
         weakest = min(gates, key=lambda g: g["support"])
@@ -505,8 +539,8 @@ def _build(conclusion, precedent_hero, synthetic, breadth, agreement_ratio, forw
     win = _num(dr.get("window_days"))
     n_div = sum(int(_num(v) or 0) for kk, v in dr.items() if kk != "window_days")
     if n_div > 0:
-        risk.append(f"{n_div} Aarambh/Nirnay divergence event{'s' if n_div != 1 else ''}"
-                    + (f" in the last {int(win)} sessions." if win else "."))
+        risk.append(f"Aarambh and Nirnay diverged on {n_div} "
+                    + (f"of the last {int(win)} sessions." if win else f"session{'s' if n_div != 1 else ''}."))
     if value is not None and not two:
         risk.append(f"Top-down only on {pretty_date(as_of)}: Nirnay has no stock data, so the bottom-up and "
                     "agreement pillars are absent." if as_of else
@@ -562,7 +596,7 @@ def _build(conclusion, precedent_hero, synthetic, breadth, agreement_ratio, forw
     synth = bool(synthetic)
     return {
         "schema": SCHEMA,
-        "eyebrow": f"Nishkarsh · {h}-day read" + ("" if forward else f" · {LEVELS_TAG}"),
+        "eyebrow": f"Nishkarsh · {h}-session read" + ("" if forward else f" · {LEVELS_TAG}"),
         "signal": word, "signal_class": side if side in ("bull", "bear") else "flat",
         "side": side, "value": value, "value_text": v_txt, "tier": tier, "direction": direction,
         "strength": strength, "strength_sub": strength_sub,

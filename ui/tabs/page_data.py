@@ -15,29 +15,29 @@ bullish-positive columns tinted by sign; missing = "—"; on-screen rows capped,
 
 from __future__ import annotations
 
-
+import numpy as np
 import pandas as pd
 import streamlit as st
 
 from core.config import TIMEFRAME_TRADING_DAYS
 from ui.components import (
-    _d, index_name, render_note, render_section_header, render_table_panel, window_cutoff,
+    _d, index_name, plural, render_empty_state, render_section_header, render_table_panel, window_cutoff,
 )
-from ui.copy import data_cols
+from ui.copy import DATA_NAMES, data_cols
 from ui import usage
 
 #: The conclusion frame's published series → their record names.
-_CONCLUSION = (("NKO", "NKO"), ("P_top_down", "Top-down"), ("P_bottom_up", "Bottom-up"),
-               ("P_agreement", "Agreement"), ("two_system", "Two systems"), ("C", "C"), ("zA", "zA"),
-               ("zN", "zN"), ("state", "State"), ("kappa", "Kappa"), ("agreement_ratio", "Agreement ratio"),
-               ("SAO", "Signed agreement"))
+_CONCLUSION = (("NKO", "Nishkarsh Oscillator"), ("P_top_down", "Top-down"), ("P_bottom_up", "Bottom-up"),
+               ("P_agreement", "Agreement"), ("two_system", "Two systems"), ("C", "Aarambh's lean"),
+               ("zA", "Forecast (standardized)"), ("zN", "Stocks (standardized)"), ("state", "Nirnay with Aarambh"),
+               ("kappa", "Shrink factor"), ("agreement_ratio", "Agreement %"), ("SAO", "Signed agreement"))
+_STATE = {"CONFIRM": "agrees", "CONTRADICT": "disagrees", "NEUTRAL": "neutral", "NO_DATA": "no stock data"}
 #: Nirnay's daily aggregate → record names (in % of live stocks, as the Nirnay page prints them).
-_NIRNAY = (("Overbought_Pct", "Overbought %"), ("Oversold_Pct", "Oversold %"),
-           ("Avg_Signal", "Avg oscillator"), ("n_live", "Live stocks"))
+_NIRNAY = (("Overbought_Pct", "Stocks overbought %"), ("Oversold_Pct", "Stocks oversold %"),
+           ("Avg_Signal", "Average oscillator"), ("n_live", "Live stocks"))
 #: Bullish-positive signed columns, tinted by sign on screen.
-SIGN_COLS = {"NKO", "Top-down", "Bottom-up", "Agreement", "C", "zA", "zN"}
-#: Header overrides the table's prettifier would otherwise re-case.
-COL_LABELS = {"zA": "zA", "zN": "zN"}
+SIGN_COLS = {"Nishkarsh Oscillator", "Top-down", "Bottom-up", "Agreement", "Aarambh's lean", "Forecast (standardized)",
+             "Stocks (standardized)", "Signed agreement"}
 CAP = 300
 
 
@@ -74,6 +74,10 @@ def build_record(ss) -> pd.DataFrame:
             col = fr[src].reindex(out.index)
             if src == "two_system":
                 col = col.map(lambda x: "yes" if x is True or x == 1 else "no" if x is False or x == 0 else None)
+            elif src == "state":
+                col = col.map(lambda x: _STATE.get(str(x), "—"))
+            elif src == "agreement_ratio":
+                col = pd.to_numeric(col, errors="coerce") * 100.0
             out[name] = col
     nd = _by_date(ss.get("nirnay_daily"))
     for src, name in _NIRNAY:
@@ -82,10 +86,16 @@ def build_record(ss) -> pd.DataFrame:
     forward = bool(_d(ss.get("run_config")).get("forward_mode", True))
     for c in data_cols(forward):
         if c != "Date" and c in a.columns:
-            out[c] = a[c]
-    for c in ("BullishDiv", "BearishDiv", "Valid"):
-        if c in out.columns:
-            out[c] = out[c].map(lambda x: "yes" if bool(x) else "no")
+            col = a[c]
+            if c in ("BullishDiv", "BearishDiv", "Valid"):
+                col = col.map(lambda x: "yes" if bool(x) else "no")
+            elif c in ("Forecast", "Label"):             # log changes: at two decimals every one of them read 0.00
+                col = (np.exp(pd.to_numeric(col, errors="coerce")) - 1.0) * 100.0
+            elif c == "ModelSpread" and forward:
+                col = pd.to_numeric(col, errors="coerce") * 100.0
+            elif c == "Regime":
+                col = col.map(lambda x: "—" if str(x) == "N/A" else str(x).capitalize())
+            out[DATA_NAMES.get(c, c)] = col
     out.index.name = "Date"
     return out
 
@@ -96,14 +106,13 @@ def render_data_page() -> None:
     name = index_name(_d(ss.get("conclusion")))
     render_section_header(
         "The Record",
-        f"Every published series behind the read, one row per session, in the units the pages show "
-        f"them in: the {name}, the Nishkarsh Oscillator and its pillars, the conclusion, Nirnay's "
-        "breadth and Aarambh's columns. NKO, its three pillars, C, zA and zN are + = bullish; "
-        "Aarambh's ConvictionScore and AvgZ are − = bullish (stretched up reads positive).",
+        f"The series behind the read, one row per session: the {name}, the Nishkarsh Oscillator and its pillars, "
+        "Nirnay's breadth and Aarambh's forecast. Above 0 is bullish in the oscillator, the pillars, Aarambh's lean and "
+        "the two standardized columns; in the zone score and the average stretch it is bearish.",
         icon="database", accent="cyan",
     )
     if record.empty:
-        render_note("No published record for this run.")
+        render_empty_state("No record for this run", "The run finished without a forecast series to list.", eyebrow="Data")
         return
 
     tf = ss.get("tf_selected")
@@ -113,7 +122,9 @@ def render_data_page() -> None:
     shown = record if cut is None else record[record.index >= cut]
 
     with st.container(key="filterbar"):
-        term = st.text_input("Search", placeholder="Filter by any value…", key="data_search")
+        term = st.text_input("Search", placeholder="Filter by any value…", key="data_search",
+                             help="Keeps the sessions of this window in which any column holds this text, such as 2026-12 or "
+                                  "disagrees. The download is not filtered.")
     view = shown.iloc[::-1].copy()                      # newest first
     for col in view.columns:
         if pd.api.types.is_float_dtype(view[col]):
@@ -136,11 +147,12 @@ def render_data_page() -> None:
 
     render_table_panel(
         view.head(CAP), "data-record", index_label="Date",
-        units=f"{n:,} sessions × {len(view.columns)} series",
+        units=f"{plural(n, 'session')} · {len(view.columns)} series",
         max_height=560, window=True,
         footer=((f"Showing the newest {CAP:,} of {n:,}. " if n > CAP else "")
-                + f"The download is the full history: {len(record):,} sessions, Aarambh, Nirnay and Convergence "
-                  "joined on date at full precision."),
+                + f"The download is the full history, {plural(len(record), 'session')}, with every decimal. "
+                + "The two standardized columns are standardized once more before they enter a pillar, so the pages that show "
+                  "a pillar's inputs print other figures."),
         actions=_download,
-        sign_color_cols=SIGN_COLS, col_labels=COL_LABELS,
+        sign_color_cols=SIGN_COLS,
     )

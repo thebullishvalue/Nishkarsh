@@ -13,6 +13,26 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.11.0] — 2026-12-28
+### Changed
+- **Every line on the pages was checked against the code, and now says what the code does.** Terms a reader had to know (HAC t, κ, non-overlapping, purge, analog, +10D, provenance) are in plain words, with one name for one thing on every page.
+- **What Aarambh forecasts is named.** It forecasts the change in the Nifty's valuation; several lines said it forecast the Nifty.
+- **The shrink factor is said to act on Aarambh's lean only.** It never entered the Nishkarsh read.
+- **Notices are sentences.** They no longer show an error's own text, which is in the log, and say what to do next.
+- **The Data page's columns have names** in place of NKO, zA, zN, C and Kappa, on screen and in the download.
+- **Every input has a help note**, and no line of text stands outside a box.
+
+### Fixed
+- **The sentence under the read.** It could name as the driver a pillar leaning the other way (15 of 1,424 past sessions), call strength in the stocks "broad" when more of them were weak (5), or say pillars on the same side "cancel out" (5).
+- **Forecast, actual change and model spread in the record** printed as 0.00, because they were raw log changes. They are percentages now.
+- **A figure no longer rounds across its own line**: a p-value just under 0.05 read as 0.05, and a read of 29.8 as 30.
+- **Panels that show only the latest date or the last 60 sessions** were headed "Full history".
+- **Colours agree with the words beside them**: the edge row, the forecast cards and net breadth had cut-offs of their own.
+- **A source that was not asked** read as working. It now says so.
+- **On a phone, the four outcome tiles of a match** stand two by two, not three and one.
+
+---
+
 ## [2.10.2] — 2026-12-28
 ### Fixed
 - **The note behind the small ? on a card is whole.** On a phone the left card's note could run off the page. A note

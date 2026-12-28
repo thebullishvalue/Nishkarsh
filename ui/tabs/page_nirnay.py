@@ -26,9 +26,9 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from core.config import NIRNAY_POLARITY
-from convergence.views import ZONE_WORDS, avg_oscillator_view, breadth_view, stock_snapshot
+from convergence.views import NET_NO_LEAN, ZONE_WORDS, avg_oscillator_view, breadth_view, stock_snapshot
 from ui.components import (
-    _d, _str, esc, fmt, num, pretty_date, render_chart_panel, render_edge_panel, render_empty_state,
+    _d, _str, esc, fmt, num, plural, pretty_date, render_chart_panel, render_edge_panel, render_empty_state,
     render_kpi_strip, render_section_header, render_table_panel, signed, tone_of,
 )
 from ui.copy import NIRNAY_READ_SENTENCE
@@ -41,26 +41,30 @@ _TREND = NIRNAY_POLARITY == "trend"
 DRILL_COLS = ("Close", "MSF_Osc", "MMR_Osc", "Unified_Osc", "Condition", "Regime", "Vol_Regime", "Change_Point",
               "Confidence")
 
+#: Their names in the table: the reader's words, not the engine's.
+DRILL_NAMES = {"MSF_Osc": "Own strength", "MMR_Osc": "Against macro", "Unified_Osc": "Oscillator", "Condition": "Zone",
+               "Vol_Regime": "Volatility", "Change_Point": "Change point", "Confidence": "Confidence"}
+
 TOOLTIPS = {
     "net": (
-        "Share of live stocks in the bullish-side zone minus the share in the bearish-side zone, in "
-        "points. Each stock's zone is set by its own adaptive cuts. "
+        "The share of live stocks in the bullish zone less the share in the bearish zone, in points. Each stock's zone "
+        "is set by its own cuts, which move with its history. "
         + ("Read as trend: overbought stocks count as bullish, oversold as bearish." if _TREND else
            "Read contrarian: oversold stocks count as bullish, overbought as bearish.")
     ),
-    "overbought": "Share of live stocks whose oscillator is above its own adaptive overbought cut today.",
-    "oversold": "Share of live stocks whose oscillator is below its own adaptive oversold cut today.",
+    "overbought": "The share of live stocks whose oscillator is above its own overbought cut.",
+    "oversold": "The share of live stocks whose oscillator is below its own oversold cut.",
     "avg": (
-        "Mean of the live stocks' unified oscillator (MSF + MMR, ±10). Compared with the median stock's "
-        "adaptive cuts on the same date — the cuts a typical stock is judged against."
+        "The average of the live stocks' oscillators, on a scale of −10 to +10. It is compared with the median stock's "
+        "cuts on the same date, which are what a typical stock is judged against."
     ),
     "live": (
-        "Stocks with a genuine bar today, past their warm-up and with a finite oscillator. Missing or "
-        "newly listed stocks are left out, never counted as neutral."
+        "Stocks that traded on this date and have enough history to be read. A stock with no price, or listed too "
+        "recently, is left out; it is never counted as neutral."
     ),
     "ic": (
-        "Rank correlation of the bottom-up pillar (the five stock inputs, standardized) with the Nifty's "
-        "forward return over the horizon, scored on non-overlapping windows. 0 = no skill."
+        "How well the bottom-up pillar (the five stock inputs) ranked the Nifty's moves that followed (a rank "
+        "correlation, IC), on windows that do not overlap: 0 = not at all, +1 = perfectly."
     ),
 }
 
@@ -70,16 +74,9 @@ def _stance(net) -> str:
     if v is None:
         return ""
     if _TREND:
-        return "broad strength" if v > 10 else "broad weakness" if v < -10 else "no clear side"
-    return ("a depressed market, which reads bullish" if v > 10 else
-            "a stretched market, which reads bearish" if v < -10 else "no clear side")
-
-
-def _zone_tone(share, bullish_side: bool) -> str:
-    v = num(share)
-    if v is None or v < 50:
-        return "neutral"
-    return "success" if bullish_side else "danger"
+        return "broad strength" if v > NET_NO_LEAN else "broad weakness" if v < -NET_NO_LEAN else "no clear side"
+    return ("a depressed market, which reads bullish" if v > NET_NO_LEAN else
+            "a stretched market, which reads bearish" if v < -NET_NO_LEAN else "no clear side")
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -100,7 +97,7 @@ def _breadth_chart(bw: pd.DataFrame) -> None:
                                  fill="tozeroy", fillcolor=chart_rgba(hue, 0.12),
                                  line=dict(color=chart_color(hue), width=1.2)), row=2, col=1)
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_LARGE + 40))
-    style_axes(fig, y_title="Net (pts)", y_range=[-100, 100], row=1, col=1)
+    style_axes(fig, y_title="Net (points)", y_range=[-100, 100], row=1, col=1)
     style_axes(fig, y_title="% of stocks", y_range=[0, 100], row=2, col=1)
     render_chart_panel(fig, "nirnay_breadth", units="% of stocks", window=True)
 
@@ -130,9 +127,9 @@ def _stocks_chart(snap: pd.DataFrame) -> None:
     n_neu = len(s) - n_bull - n_bear
     counts = {ZONE_WORDS[0].lower(): n_bull, ZONE_WORDS[1].lower(): n_bear}
     render_chart_panel(
-        fig, "nirnay_stocks", units="today's oscillator per stock", windowed=False,
+        fig, "nirnay_stocks", units="oscillator per stock on the latest date", windowed=None,
         footer=esc(f"{counts['overbought']} overbought · {counts['oversold']} oversold · {n_neu} neutral. "
-                   "Ticks mark each stock's own adaptive cuts; its zone is set by them, not by one shared line."))
+                   "The ticks mark each stock's own cuts, which set its zone."))
 
 
 def _regime_chart(nd: pd.DataFrame) -> None:
@@ -140,14 +137,14 @@ def _regime_chart(nd: pd.DataFrame) -> None:
     x = list(nd.index)
     bull_hue, bear_hue = ("emerald", "rose") if _TREND else ("rose", "emerald")
     fig = make_subplots(rows=2, cols=1, row_heights=[0.5, 0.5], shared_xaxes=True, vertical_spacing=0.08)
-    for col, name, hue in (("avg_hmm_bull", "P(bull state)", bull_hue), ("avg_hmm_bear", "P(bear state)", bear_hue)):
+    for col, name, hue in (("avg_hmm_bull", "Bull state", bull_hue), ("avg_hmm_bear", "Bear state", bear_hue)):
         if col in nd.columns:
             fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(nd[col], errors="coerce").to_numpy(dtype=float),
                                      mode="lines", name=name, line=dict(color=chart_color(hue), width=1.4),
                                      fill="tozeroy", fillcolor=chart_rgba(hue, 0.08)), row=1, col=1)
     fig.add_hline(y=0.5, line_dash="dot", line_color=grid_rgba(0.08), line_width=0.5, row=1, col=1)
-    for col, name, hue in (("Regime_Bull_Pct", "% bull regime", bull_hue),
-                           ("Regime_Bear_Pct", "% bear regime", bear_hue)):
+    for col, name, hue in (("Regime_Bull_Pct", "In a bull regime", bull_hue),
+                           ("Regime_Bear_Pct", "In a bear regime", bear_hue)):
         if col in nd.columns:
             fig.add_trace(go.Scatter(x=x, y=pd.to_numeric(nd[col], errors="coerce").to_numpy(dtype=float),
                                      mode="lines", name=name, line=dict(color=chart_rgba(hue, 0.85), width=1.1)),
@@ -177,10 +174,10 @@ def _avg_chart(av: pd.DataFrame) -> None:
                              line=dict(color=chart_color("cyan"), width=1.3), marker=dict(size=3, color=colors)))
     fig.add_hline(y=0, line_color=grid_rgba(0.06), line_width=0.5)
     fig.update_layout(**chart_layout(height=UI_CHART_HEIGHT_MEDIUM, show_legend=False))
-    style_axes(fig, y_title="Avg oscillator")
+    style_axes(fig, y_title="Average oscillator")
     lo, hi = num(av["os_cut"].dropna().iloc[-1]) if av["os_cut"].notna().any() else None, \
         num(av["ob_cut"].dropna().iloc[-1]) if av["ob_cut"].notna().any() else None
-    render_chart_panel(fig, "nirnay_avg", units=(f"oscillator · median cuts {signed(lo, '+.2f')} / {signed(hi, '+.2f')}"
+    render_chart_panel(fig, "nirnay_avg", units=(f"oscillator · latest median cuts {signed(lo, '+.2f')} and {signed(hi, '+.2f')}"
                                                  if lo is not None and hi is not None else "oscillator"))
 
 
@@ -195,7 +192,8 @@ def drill_table(df) -> pd.DataFrame:
         out["Change_Point"] = out["Change_Point"].map(lambda x: "yes" if x is True or x == 1 else "no")
     for c in ("Condition", "Regime", "Vol_Regime"):
         if c in out.columns:
-            out[c] = out[c].map(lambda x: _str(x, "—"))
+            out[c] = out[c].map(lambda x: _str(x, "—").replace("_", " ").capitalize())
+    out = out.rename(columns=DRILL_NAMES)
     out.index.name = "Date"
     return out
 
@@ -203,17 +201,21 @@ def drill_table(df) -> pd.DataFrame:
 def _drilldown(dfs: dict) -> None:
     keys = sorted(k for k, v in dfs.items() if isinstance(v, pd.DataFrame) and len(v))
     if not keys:
-        render_empty_state("No stock readings", "The run kept no per-stock readings to show.", eyebrow="Nirnay")
+        render_empty_state("No stock readings", "This run has no readings of single stocks.", eyebrow="Nirnay")
         return
     if st.session_state.get("nirnay_stock") not in keys:      # seed before the widget (options can change)
         st.session_state["nirnay_stock"] = keys[0]
     with st.container(key="filterbar"):
-        sym = st.selectbox("Stock", keys, key="nirnay_stock", format_func=lambda s: str(s).split(".")[0])
+        sym = st.selectbox("Stock", keys, key="nirnay_stock", format_func=lambda s: str(s).split(".")[0],
+                           help="The stock whose readings the table below lists. It changes nothing else on this page.")
     tbl = drill_table(dfs.get(sym))
     render_table_panel(
-        tbl, "nirnay-stock-drilldown", units="last 60 sessions", windowed=False, index_label="Date",
-        max_height=520, sign_color_cols={"MSF_Osc", "MMR_Osc", "Unified_Osc"} if _TREND else None,
-        col_precision={"Confidence": 2}, col_labels={"Vol_Regime": "Vol Regime", "Change_Point": "Change Point"})
+        tbl, "nirnay-stock-drilldown", units=f"last {len(tbl)} sessions", windowed=None, index_label="Date",
+        max_height=520, sign_color_cols={"Own strength", "Against macro", "Oscillator"} if _TREND else None,
+        col_precision={"Confidence": 2},
+        footer="The oscillator joins own strength (the stock's momentum, trend and volume) and against macro (how far its price "
+               "stands from what the macro series imply), each from −10 to +10. Confidence is how sure the regime model is of its state "
+               "(1 = certain); a change point is a session on which the stock's behaviour shifted.")
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -232,14 +234,12 @@ def render_nirnay_page() -> None:
     edge = _d(_d(k.get("pillar_edge")).get("bottom_up")) or None
 
     if bw.empty or bw["net"].dropna().empty:
-        render_section_header("Nirnay — What the Fifty Stocks Are Doing",
-                              "Nirnay reads the Nifty's fifty stocks from the bottom up; this run has no stock data, "
-                              "so the read is top-down only.", icon="activity", accent="cyan")
+        render_section_header("Nirnay — What the Nifty's Stocks Are Doing",
+                              "This run has no stock data, so the read is top-down only.", icon="activity", accent="cyan")
         render_empty_state(
             "No Nirnay breadth for this run",
-            "Nirnay reads each Nifty 50 stock's own prices, and the run received no stock prices (the price feed "
-            "and NSE's archives both came back empty). The read is Aarambh's alone; the notice above names the "
-            "source that failed.", eyebrow="Nirnay")
+            "Nirnay reads the prices of each Nifty 50 stock, and no prices came in on this run. Use Refresh data in the rail to "
+            "ask for them again; the System page says how each source did.", eyebrow="Nirnay")
         return
 
     last = bw.dropna(subset=["net"]).iloc[-1]
@@ -257,43 +257,43 @@ def render_nirnay_page() -> None:
     n_txt = f"{int(n_live)}" if n_live is not None else "—"
 
     render_section_header(
-        "Nirnay — What the Fifty Stocks Are Doing",
+        "Nirnay — What the Nifty's Stocks Are Doing",
         f"Net breadth {signed(net, '+.0f')} pts: {fmt(ob, '.0f')}% of {n_txt} stocks read overbought and "
-        f"{fmt(os_, '.0f')}% oversold; read as {NIRNAY_POLARITY}, that is {_stance(net)}.",
+        f"{fmt(os_, '.0f')}% oversold: {_stance(net)}.",
         icon="activity", accent="cyan",
     )
     cov = (n_live / n_uni) if n_live is not None and n_uni else None
     render_kpi_strip([
         {"label": "Net Breadth", "value": f"{signed(net, '+.0f')} pts" if net is not None else "—",
-         "subtext": f"{ZONE_WORDS[0].lower()} − {ZONE_WORDS[1].lower()} · bullish-positive",
-         "color_class": tone_of(net, 10.0), "tooltip": TOOLTIPS["net"]},
+         "subtext": f"{ZONE_WORDS[0].lower()} less {ZONE_WORDS[1].lower()}",
+         "color_class": tone_of(net, NET_NO_LEAN), "tooltip": TOOLTIPS["net"]},
         {"label": "Stocks Overbought", "value": f"{fmt(ob, '.0f')}%" if ob is not None else "—",
-         "subtext": f"of {n_txt} stocks", "color_class": _zone_tone(ob, _TREND), "tooltip": TOOLTIPS["overbought"]},
+         "subtext": f"of {n_txt} stocks", "color_class": "neutral", "tooltip": TOOLTIPS["overbought"]},
         {"label": "Stocks Oversold", "value": f"{fmt(os_, '.0f')}%" if os_ is not None else "—",
-         "subtext": f"of {n_txt} stocks", "color_class": _zone_tone(os_, not _TREND),
+         "subtext": f"of {n_txt} stocks", "color_class": "neutral",
          "tooltip": TOOLTIPS["oversold"]},
         {"label": "Average Oscillator", "value": signed(avg, "+.2f"),
-         "subtext": (f"median cuts {signed(lo, '+.2f')} / {signed(hi, '+.2f')}" if lo is not None and hi is not None
-                     else "mean of the live stocks, ±10"),
+         "subtext": (f"median cuts {signed(lo, '+.2f')} and {signed(hi, '+.2f')}" if lo is not None and hi is not None
+                     else "on a scale of −10 to +10"),
          "color_class": "success" if side and side > 0 else "danger" if side and side < 0 else "neutral",
          "tooltip": TOOLTIPS["avg"]},
         {"label": "Live Stocks", "value": (f"{int(n_live)}/{int(n_uni)}" if n_live is not None and n_uni
                                            else n_txt),
-         "subtext": (f"{cov:.0%} coverage · {pretty_date(day)}" if cov is not None else pretty_date(day)),
+         "subtext": (f"with a reading on {pretty_date(day)}" if cov is not None else pretty_date(day)),
          "color_class": "info", "tooltip": TOOLTIPS["live"]},
         ic_card(edge, "bottom-up pillar", h, TOOLTIPS["ic"]),
     ], max_cols=6, key="nirnay-read")
 
     render_section_header(
         "Breadth Over Time",
-        f"Top: net breadth, bullish-positive — {signed(net, '+.0f')} pts today. Bottom: the share of stocks "
-        f"{ZONE_WORDS[0].lower()} (green) and {ZONE_WORDS[1].lower()} (red) it is made of. {NIRNAY_READ_SENTENCE}",
+        f"Top: net breadth, above zero bullish: {signed(net, '+.0f')} pts on the latest date. Bottom: the two shares it is "
+        f"made of, stocks {ZONE_WORDS[0].lower()} (green) and {ZONE_WORDS[1].lower()} (red). {NIRNAY_READ_SENTENCE}",
         icon="layers", accent="cyan",
     )
     bwin = window_slice(bw.dropna(subset=["net"]))
     if len(bwin) < MIN_SESSIONS:
         render_empty_state("Building breadth history",
-                           "Fewer than ten sessions of stock breadth fall in this window. Widen the chart window.",
+                           f"Fewer than {MIN_SESSIONS} sessions of stock breadth fall in this window. Widen the chart window.",
                            eyebrow="Nirnay")
     else:
         _breadth_chart(bwin)
@@ -303,10 +303,10 @@ def render_nirnay_page() -> None:
     render_section_header(
         "Walk-Forward Edge",
         f"When the bottom-up pillar leaned one way, did the Nifty move that way over the next {h} sessions? "
-        + (f"On {int(num(_d(edge).get('n')) or 0):,} non-overlapping windows its IC is {signed(ic, '+.3f')}"
-           + (f", positive in {pos} of {nb} periods." if nb else ".") if ic is not None else
-           "Not graded yet — it needs enough dates both systems read.")
-        + " Graded exactly as the top-down pillar is.",
+        + (f"On {plural(_d(edge).get('n'), 'window')} that do not overlap its IC is {signed(ic, '+.3f')}"
+           + (f", positive in {pos} of {nb} years." if nb else ".") if ic is not None else
+           "Not graded yet.")
+        + " It is graded just as the top-down pillar is.",
         icon="trending", accent="cyan",
     )
     render_edge_panel(edge, "nirnay", what="the bottom-up pillar")
@@ -315,15 +315,15 @@ def render_nirnay_page() -> None:
     render_section_header(
         "Which Stocks Carry the Breadth",
         (f"Every live stock's oscillator on {pretty_date(day)}, strongest first: {int((snap['zone'] == 'Overbought').sum())} "
-         f"overbought, {int((snap['zone'] == 'Oversold').sum())} oversold. Each is judged against its own adaptive "
-         "cuts, so a stock's zone is about its own history, not a shared line.") if len(snap) else
-        "Every live stock's oscillator today, strongest first, coloured by its own zone.",
+         f"overbought, {int((snap['zone'] == 'Oversold').sum())} oversold. Each is judged against cuts of its own, "
+         "so a zone says how a stock stands in its own history, not beside the others.") if len(snap) else
+        "Every live stock's oscillator, strongest first, coloured by its own zone.",
         icon="bar-chart", accent="cyan",
     )
     if len(snap):
         _stocks_chart(snap)
     else:
-        render_empty_state("No stock readings today", "No stock was live on the latest breadth date.",
+        render_empty_state("No stock readings", "No stock had a reading on the latest date.",
                            eyebrow="Nirnay")
 
     hb = num(nd.loc[day].get("avg_hmm_bull")) if "avg_hmm_bull" in nd.columns else None
@@ -332,32 +332,32 @@ def render_nirnay_page() -> None:
     rr = num(nd.loc[day].get("Regime_Bear_Pct")) if "Regime_Bear_Pct" in nd.columns else None
     render_section_header(
         "Regime",
-        (f"Top: the stocks' average probability of their bull and bear HMM states — {fmt(hb, '.0%')} bull, "
-         f"{fmt(hr, '.0%')} bear today. Bottom: the share of stocks in a bull or bear regime — {fmt(rb, '.0f')}% "
-         f"and {fmt(rr, '.0f')}%. Sustained P above 0.5 is a confident regime; frequent crossings mean no regime.")
+        (f"Top: how likely a regime model finds each stock in a bull or a bear state, averaged over the stocks: "
+         f"{fmt(hb, '.0%')} bull and {fmt(hr, '.0%')} bear on the latest date. Bottom: the share of stocks counted in a bull or a "
+         f"bear regime: {fmt(rb, '.0f')}% and {fmt(rr, '.0f')}%. The rest are neutral or between the two.")
         if hb is not None and hr is not None else
-        "Top: the stocks' average probability of their bull and bear HMM states. Bottom: the share of stocks in a "
-        "bull or bear regime.",
+        "Top: how likely a regime model finds each stock in a bull or a bear state, averaged over the stocks. Bottom: the "
+        "share of stocks counted in a bull or a bear regime.",
         icon="eye", accent="cyan",
     )
     ndw = window_slice(nd)
     if len(ndw) < MIN_SESSIONS:
-        render_empty_state("Building regime history", "Fewer than ten sessions fall in this window.",
+        render_empty_state("Building regime history", f"Fewer than {MIN_SESSIONS} sessions fall in this window. Widen the chart window.",
                            eyebrow="Nirnay")
     else:
         _regime_chart(ndw)
 
     render_section_header(
         "Average Oscillator",
-        (f"The stocks' mean oscillator ({signed(avg, '+.2f')} today) against the median stock's adaptive cuts on "
-         "each date (dotted). Beyond a cut = broad participation; whipsaws near zero = no consensus.")
+        (f"The average of the stocks' oscillators ({signed(avg, '+.2f')} on the latest date) against the median stock's cuts on "
+         "each date (dotted). Beyond a cut, the average stock would itself read overbought or oversold.")
         if avg is not None else
-        "The stocks' mean oscillator against the median stock's adaptive cuts on each date (dotted).",
+        "The average of the stocks' oscillators against the median stock's cuts on each date (dotted).",
         icon="activity", accent="cyan",
     )
     avw = window_slice(av.dropna(subset=["avg"]))
     if len(avw) < MIN_SESSIONS:
-        render_empty_state("Building oscillator history", "Fewer than ten sessions fall in this window.",
+        render_empty_state("Building oscillator history", f"Fewer than {MIN_SESSIONS} sessions fall in this window. Widen the chart window.",
                            eyebrow="Nirnay")
     else:
         _avg_chart(avw)
@@ -365,10 +365,10 @@ def render_nirnay_page() -> None:
     failed = len(_d(nr.get("failed")))
     render_section_header(
         "Individual Stocks",
-        f"One stock's MSF, MMR and unified oscillator, its zone and regime — the readings the breadth is counted "
-        f"from. {fmt(nr.get('stocks_analyzed'), '.0f')} of {fmt(nr.get('stocks_requested'), '.0f')} stocks analysed"
-        + (f", {failed} failed." if failed else ".")
-        + " Today's list is applied to the past, so stocks that left the index are missing (survivorship).",
+        f"One stock's oscillator, zone and regime: the readings the breadth is counted "
+        f"from. {fmt(nr.get('stocks_analyzed'), '.0f')} of {fmt(nr.get('stocks_requested'), '.0f')} stocks were read"
+        + (f"; {failed} could not be." if failed else ".")
+        + " The present list is applied to the past, so stocks that left the index are missing from it.",
         icon="database",
     )
     _drilldown(dfs)

@@ -186,7 +186,7 @@ def _check(parsed: pd.Series, raw: pd.Series | None, n_values: int, name: str, h
     report["unparseable"] = n_nat
     if n_values and n_nat / n_values > max_nat_fraction:
         raise ValueError(
-            f"Date column {name!r}: {n_nat}/{n_values} values unparseable as {how} "
+            f"Date column {name!r}: {n_nat}/{n_values} values could not be read as {how} dates "
             f"(> {max_nat_fraction:.0%}). Use one consistent format (ISO yyyy-mm-dd recommended)."
         )
     if not require_monotonic:

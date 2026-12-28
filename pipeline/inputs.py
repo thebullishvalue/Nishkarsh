@@ -117,10 +117,10 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     warnings: list[str] = []
     absent = [f for f in cfg.features if f not in df.columns]
     if absent:
-        warnings.append(f"Predictors not in the sheet (ignored): {', '.join(absent)}")
+        warnings.append(f"Predictors not in the sheet, so left out: {', '.join(absent)}")
     features = [f for f in cfg.features if f in df.columns and f != cfg.target and f != cfg.date_col]
     if not features:
-        raise InputError("None of the selected predictors is in the sheet.")
+        raise InputError("None of the series that Aarambh reads is in the sheet.")
 
     # 1–2. dates
     date_report: dict = {}
@@ -134,14 +134,14 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     n_seq = len(date_report.get("dropped_out_of_sequence") or [])
     n_nat = int(raw["__date__"].isna().sum()) - n_seq
     if n_nat > 0:
-        warnings.append(f"{_count(n_nat, 'row')} with a blank or unparseable date dropped.")
+        warnings.append(f"{_count(n_nat, 'row')} without a date that can be read left out.")
     raw = raw.dropna(subset=["__date__"]).sort_values("__date__", kind="mergesort")
     n_dup = int(raw["__date__"].duplicated(keep="last").sum())
     if n_dup:
-        warnings.append(f"{_count(n_dup, 'duplicated date row')} dropped (kept the last).")
+        warnings.append(f"{_count(n_dup, 'duplicated date row')} left out: the last row of each date is kept.")
         raw = raw[~raw["__date__"].duplicated(keep="last")]
     if len(raw) == 0:
-        raise InputError("No row has a parseable date.")
+        raise InputError("No row has a date that can be read.")
     # Rows prepared ahead of time carry no reading; filled forward they became today's.
     today_ts = (pd.Timestamp(today) if today is not None
                 else pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)).normalize()
@@ -187,15 +187,15 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     tail = data[features].tail(int(cfg.min_data_points))
     too_young = [f for f in features if tail[f].isna().any()]
     if too_young:
-        warnings.append(f"Predictors without {cfg.min_data_points} rows of history dropped: {', '.join(too_young)}")
+        warnings.append(f"Predictors with fewer than {cfg.min_data_points:,} rows of history, so left out: {', '.join(too_young)}")
         features = [f for f in features if f not in too_young]
         data = data.drop(columns=too_young)
     if not features:
-        raise InputError("No predictor has enough history after cleaning.")
+        raise InputError("No series has enough history to forecast from.")
     first_valid = {c: data[c].first_valid_index() for c in [cfg.target] + features}
     data = data.dropna(subset=[cfg.target] + features)
     if data.empty:
-        raise InputError("No row has the target and every predictor populated.")
+        raise InputError("No row has a value in every series the forecast needs.")
     eff_start = data.index[0]
     # the column whose first real value is latest bounds the effective start (None = the sheet's own start)
     late = {c: pd.Timestamp(v) for c, v in first_valid.items() if v is not None}
@@ -213,14 +213,12 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
         gained = int(((dates_all >= alt_start) & (dates_all < late[bounding])).sum())
         if gained >= 252:
             warnings.append(
-                f"Predictor {bounding} starts {late[bounding]:%d %b %Y} and truncates the usable history: "
-                f"without it the data would start {pd.Timestamp(alt_start):%d %b %Y} (+{gained:,} rows, "
-                f"≈{gained / 252:.1f} years), which would give the edge tests more non-overlapping "
-                "windows.")
+                f"Predictor {bounding} starts {late[bounding]:%d %b %Y} and shortens the history, as the forecast "
+                f"needs every series: without it the data would start {pd.Timestamp(alt_start):%d %b %Y}, "
+                f"{gained:,} sessions or about {gained / 252:.1f} years earlier, which would give the edge tests more windows.")
     if len(data) < int(cfg.min_data_points):
-        raise InputError(f"Need {cfg.min_data_points:,}+ complete rows for the walk-forward; have {len(data)} "
-                         f"(effective start {eff_start:%d %b %Y}"
-                         + (f", bounded by {bounding}" if bounding else "") + ").")
+        raise InputError(f"The forecast needs {cfg.min_data_points:,} rows with a value in every series, and the sheet has "
+                         f"{len(data):,}, from {eff_start:%d %b %Y}" + (f", where {bounding} starts" if bounding else "") + ".")
 
     # 6. engine representation
     data = data.reset_index()  # "Date" column, RangeIndex
@@ -248,9 +246,8 @@ def prepare_sheet(df: pd.DataFrame, cfg: PipelineConfig, today=None) -> Prepared
     need = required_rows(cfg)
     if len(data) < need:
         raise InputError(
-            f"Need ≥ {need} usable rows (MIN_TRAIN {cfg.min_train} + horizon {cfg.horizon if cfg.forward_mode else 0} "
-            f"+ MIN_OOS {cfg.min_oos_rows}) for a genuine out-of-sample read; have {len(data)} "
-            f"({n_label} label-complete) from {data['Date'].iloc[0]:%d %b %Y}.")
+            f"The read needs {need:,} complete rows: {cfg.min_train:,} to learn from and {cfg.min_oos_rows:,} to be "
+            f"tested on, with the forecast's length between. The sheet has {len(data):,}, from {data['Date'].iloc[0]:%d %b %Y}.")
     dates = pd.DatetimeIndex(data["Date"], name="Date")
     hashed = data[["Date", cfg.target] + features].copy()
     content_hash = frame_hash(hashed)

@@ -333,7 +333,7 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
     log.item("Walk-forward", f"{wf.get('chunks_total')} chunks · refit every {wf.get('refit')} · "
                              f"{wf.get('chunks_skipped_starved')} starved · {wf.get('chunks_fallback')} fallback")
     if n_valid == 0:
-        warnings.append("Aarambh produced no valid out-of-sample forecast.")
+        warnings.append("Aarambh made no forecast that can be used on this run.")
     log.end_phase("AARAMBH ENGINE")
     T["aarambh"] = time.perf_counter() - t
     prog(40, "Aarambh Engine Complete", f"{n_valid} valid forecasts")
@@ -361,7 +361,7 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
         prog(int(45 + (i + 1) / max(total, 1) * 30), f"Analyzing {sym}", f"{i + 1}/{total}")
     nirnay_daily = aggregate_constituent_timeseries(dfs) if dfs else pd.DataFrame()
     if failures:
-        warnings.append(f"Nirnay: {len(failures)}/{total} constituents failed ({', '.join(list(failures)[:5])}).")
+        warnings.append(f"Nirnay: {len(failures)} of {total} stocks could not be read ({', '.join(list(failures)[:5])}{' …' if len(failures) > 5 else ''}).")
     log.item("Analyzed", f"{len(dfs)}/{total} ({len(failures)} failed) · {len(nirnay_daily)} trading days")
     log.end_phase("NIRNAY ENGINE")
     T["nirnay"] = time.perf_counter() - t
@@ -382,7 +382,7 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
         if len(sheet_idx):
             r_index = FetchResult(sheet_idx, getattr(sheet_info, "provenance", "live"), as_of=str(sheet_idx.index[-1].date()),
                                   note=f"sheet column {idx_col} (IST index level) — {cfg.index_symbol} unavailable")
-            warnings.append(f"{cfg.index_symbol} unavailable — the return label is the sheet's {idx_col} column.")
+            warnings.append(f"{cfg.index_symbol} unavailable, so moves of the index are read from the sheet's {idx_col} column.")
     basket = build_index_return_levels(ohlcv) if ohlcv else None
     levels, label_src, lw = resolve_return_levels(cfg.return_label, r_index.value, target_levels, basket,
                                                   target_name=cfg.target)
@@ -396,10 +396,9 @@ def _run(sheet_df, cfg, sources, *, progress, log, force, sheet_info, today) -> 
         label_alignment = label_alignment_check(target_levels, levels)
         if label_alignment.get("available") and not label_alignment.get("aligned"):
             warnings.append(
-                f"LABEL TIMESTAMP MISALIGNMENT suspected: daily returns of the return label "
-                f"({label_src}) co-move with {cfg.target} most strongly at lag "
-                f"{label_alignment['best_lag']:+d} sessions, not 0 — edge / backtest read-outs "
-                f"may be invalid until the label's dates are corrected.")
+                f"Label timestamps look wrong: the index's daily moves ({label_src}) match {cfg.target} best "
+                f"{abs(int(label_alignment['best_lag']))} sessions away, not on the same day. The edge and the backtest "
+                f"may be wrong until the dates are put right.")
     log.item("Return label", f"{label_src or 'NONE'} · {len(levels)} levels"
              + (f" ({levels.index[0].date()} → {levels.index[-1].date()})" if len(levels) else ""))
     prog(82, "Computing Conclusion", "causal z · walk-forward κ · edge ledger")

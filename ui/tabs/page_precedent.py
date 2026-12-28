@@ -29,10 +29,10 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from convergence.verdict import lean_word
+from convergence.verdict import lean_word, p_text, read_text
 from core.config import EDGE_ALPHA
 from ui.components import (
-    PILLARS, _d, _date, _list, _str, asof_date, esc, index_name, nko_side, num, plural, render_chart_panel, render_chip,
+    PILLARS, _d, _date, _list, _str, asof_date, esc, index_name, nko_side, num, render_chart_panel, render_chip,
     render_empty_state, render_interpretation_card, render_kpi_strip, render_section_header, signed, z_side,
 )
 from ui.copy import GLOSSARY, NKO_PILLAR_PLAIN
@@ -46,10 +46,9 @@ _GLOSS = dict(GLOSSARY)
 
 # ── tooltips (long "how to read" text lives here, not on the face) ───────────
 TOOLTIPS = {
-    "base_rate": ("Median Nifty return over the next {h} sessions after the past matches, and how many of them "
-                  "rose — against how often the Nifty rose over ANY {h}-session window in the same candidate pool "
-                  "(\"usually\"). p-value: " + _GLOSS["p-value"] + " Here it is an exact binomial test of the up-count "
-                  "against the usual share; only below " + f"{EDGE_ALPHA:g}" + " is the card coloured."),
+    "base_rate": ("The middle one of the Nifty's moves over the {h} sessions after each match, and how many of the matches it "
+                  "rose after. Usually is how often it rose over {h} sessions from any date that could have been a match. "
+                  "p-value: " + _GLOSS["p-value"] + " The card has a colour only then."),
 }
 
 
@@ -94,10 +93,10 @@ def base_rate_items(summary: dict) -> list[dict]:
         k = int(round(pos / 100.0 * n)) if pos is not None and n else None
         rose = f"{k} of {int(n)} rose" if k is not None else "— rose"
         sub = " · ".join((rose, f"usually {u:.0f}%" if u is not None else "usually —",
-                          f"p {p:.2f}" if p is not None else "p —"))
+                          f"p {p_text(p)}"))
         sig = p is not None and p < EDGE_ALPHA and pos is not None and u is not None
         tone = ("success" if pos > u else "danger" if pos < u else "neutral") if sig else "neutral"
-        items.append({"label": f"+{int(num(h))}D Median Return",
+        items.append({"label": f"After {int(num(h))} Sessions",
                       "value": f"{signed(med, '+.1f')}%" if med is not None else "—",
                       "subtext": sub, "color_class": tone,
                       "tooltip": TOOLTIPS["base_rate"].format(h=int(num(h)))})
@@ -117,7 +116,7 @@ def precedent_figure(price: pd.Series, index_label: str, matches: list[tuple], h
     idx = pd.DatetimeIndex(price.index)
     fig = go.Figure()
     for d, _, fwd in matches:
-        if fwd is None:
+        if fwd is None or round(fwd, 1) == 0:       # it neither rose nor fell: its tile says 0.0%, and has no colour
             continue
         i = idx.searchsorted(pd.Timestamp(d))
         if i >= len(idx):
@@ -149,11 +148,11 @@ def precedent_figure(price: pd.Series, index_label: str, matches: list[tuple], h
     if today is not None and len(idx):
         k = min(idx.searchsorted(pd.Timestamp(today)), len(idx) - 1)
         fig.add_trace(go.Scatter(
-            x=[idx[k]], y=[float(price.iloc[k])], mode="markers", name="Today", showlegend=False,
+            x=[idx[k]], y=[float(price.iloc[k])], mode="markers", name="Latest", showlegend=False,
             marker=dict(size=10, color=chart_color("accent"), symbol="diamond",
                         line=dict(color=panel_bg(), width=1)),
             customdata=[[f"{float(price.iloc[k]):,.0f}"]],
-            hovertemplate="Today: %{customdata[0]}<extra></extra>"))
+            hovertemplate="Latest: %{customdata[0]}<extra></extra>"))
     fig.update_layout(**chart_layout(height=height, show_legend=False))
     style_axes(fig, y_title=index_label)
     fig.update_yaxes(tickformat=",.0f")
@@ -174,7 +173,7 @@ def _render_where(analogs: list[dict], horizon: int, label: str) -> None:
         price = price[price.index >= first]
     if price is None or not len(pd.to_numeric(price, errors="coerce").dropna()):
         render_empty_state("No index history to draw on",
-                           f"This run has no {esc(label)} level series, so the matches cannot be placed on it.",
+                           f"This run has no {esc(label)} prices, so the matches cannot be placed on them.",
                            eyebrow="Precedent")
         return
     matches = []
@@ -195,7 +194,7 @@ _TIER_CLASS = {("bull", "STRONG"): "tier-strong-buy", ("bear", "STRONG"): "tier-
 def _fwd_tile(h: int, v: float | None) -> str:
     cls = "neutral" if v is None else "pos" if round(v, 1) > 0 else "neg" if round(v, 1) < 0 else "flat"
     val = f"{signed(v, '+.1f')}%" if v is not None else "—"
-    return (f'<div class="analog-fwd-tile {cls}"><span class="analog-fwd-label">+{int(h)}D</span>'
+    return (f'<div class="analog-fwd-tile {cls}"><span class="analog-fwd-label">{int(h)} sessions</span>'
             f'<span class="analog-fwd-value">{esc(val)}</span></div>')
 
 
@@ -218,7 +217,7 @@ def analog_card_html(rank: int, a: dict, holds: tuple[int, ...], label: str) -> 
     v = num(a.get("nko"))
     side_cls = {"bull": "pos", "bear": "neg"}.get(nko_side(v), "")
     stats = [_stat("Similarity", f"{sim * 100:.1f}%" if sim is not None else "—", "accent"),
-             _stat("Read Then", signed(v, "+.0f"), side_cls)]
+             _stat("Read Then", read_text(v), side_cls)]
     for p in PILLARS:
         z = num(pil.get(p))
         stats.append(_stat(NKO_PILLAR_PLAIN[p][0], f"{signed(z, '+.2f')}σ" if z is not None else "—",
@@ -228,14 +227,14 @@ def analog_card_html(rank: int, a: dict, holds: tuple[int, ...], label: str) -> 
         f'<div class="analog-card {tier_cls}">\n'
         f'<div class="analog-card-head">\n'
         f'<div class="analog-card-id">\n'
-        f'<div class="analog-eyebrow">Analog {int(rank)} · Historical Match</div>\n'
+        f'<div class="analog-eyebrow">Match {int(rank)}</div>\n'
         f'<div class="analog-symbol">{esc(asof_date(a.get("date")) or "—")}</div>\n'
         f'</div>\n'
         f'{chip}\n'
         f'</div>\n'
         f'<div class="analog-stat-row">{"".join(stats)}</div>\n'
         f'<div class="analog-fwd-block">\n'
-        f'<div class="analog-fwd-block-label">Forward {esc(label)} Return</div>\n'
+        f'<div class="analog-fwd-block-label">{esc(label)} Over the Next</div>\n'
         f'<div class="analog-fwd-grid" style="grid-template-columns:repeat({max(1, len(holds))},1fr);">{tiles}</div>\n'
         f'</div>\n'
         f'</div>'
@@ -260,61 +259,57 @@ def render_precedent_page() -> None:
     if horizon not in holds and holds:
         horizon = max(holds)
 
-    method = (f"Past dates whose read, its three pillars and its 5- and 20-day change most resembled today's — one "
-              f"match per episode — and what the {label} did over the next {_hs_text(holds)} sessions.")
+    method = (f"The past dates whose read, pillars and change over 5 and 20 sessions were closest to the latest read, one from "
+              f"each episode, and what the {label} did over the next {_hs_text(holds)} sessions.")
     line = _str(_d(v.get("precedent")).get("text"))
-    render_section_header("Precedent — What Followed Reads Like Today's",
+    render_section_header("Precedent — What Followed Reads Like This One",
                           f"{method} {line}" if analogs and line else method, icon="compass", accent="accent")
 
     if not analogs or not summary:
         render_empty_state(
-            "No like-for-like past today" if v.get("two_system") is False else "Not enough history for a base rate",
-            "Past matches need a read built from both systems today, and past dates when both ran and whose "
-            "longest outcome is already known. " + (
-                "Today's read is top-down only, so it has no like-for-like past." if v.get("two_system") is False
+            "No like-for-like past" if v.get("two_system") is False else "Not enough history for a base rate",
+            "A match needs a read built from both systems now, and past dates when both ran and whose longest outcome is "
+            "known. " + (
+                "The latest read is top-down only." if v.get("two_system") is False
                 else "This run has too few of them."),
             eyebrow="Precedent")
         return
 
     items = base_rate_items(summary)
     render_kpi_strip(items, max_cols=max(1, min(6, len(items))), key="precedent-base")
-    sig = [f"+{h}D" for h, s in summary.items()
+    sig = [str(h) for h, s in summary.items()
            if num(_d(s).get("binomial_p")) is not None and num(_d(s).get("binomial_p")) < EDGE_ALPHA]
-    verdict_line = (f"Today {'only ' if len(sig) < len(summary) else ''}{', '.join(sig)} "
-                    f"{'clears' if len(sig) == 1 else 'clear'} that bar." if sig else
-                    "Today no horizon clears it, so every card above is description, in neutral.")
+    verdict_line = (f"Now {'only ' if len(sig) < len(summary) else ''}the figure for {_hs_text(tuple(sig))} sessions does." if len(sig) == 1 else
+                    f"Now the figures for {_hs_text(tuple(sig))} sessions do." if sig else
+                    "No figure above does now, so they are description and have no colour.")
     render_interpretation_card(
-        "A Base Rate, Conditioned on the Read's Own State",
-        f"What the {esc(label)} actually did after the most similar past reads — no model is fitted to returns to "
-        "produce it. The state is the read's own (its level, its three pillars and its 5- and 20-day change), so "
-        "this asks what <strong>this</strong> reading has historically preceded; it is one row of the Inference "
-        "Chain, read with the read rather than against it. Every match is a distinct episode (a Theiler window "
-        "keeps adjacent days of one episode out), and “usually” is how often the "
-        f"{esc(label)} rose over any window of the same length in the same history. A base rate counts as evidence "
-        f"only when its binomial p is below {EDGE_ALPHA:g}. {esc(verdict_line)}",
+        "What These Figures Are",
+        f"What the {esc(label)} did after the past reads most like this one: a record, with no model fitted to returns. "
+        "Neighbouring sessions of one episode count once. It is the Precedent row of the Overview’s Inference Chain. "
+        f"“Usually” is how often the {esc(label)} rose over as many sessions from any date in the same history. A figure "
+        f"counts as evidence only when its p-value is below {EDGE_ALPHA:g}. {esc(verdict_line)}",
         color="info")
 
     render_section_header(
         "Where They Happened",
         f"The {label} since the read began, each match numbered by closeness; the shading is the next {horizon} "
-        f"sessions after it — green where the {label} rose, red where it fell. The diamond is today.",
+        f"sessions after it — green where the {label} rose, red where it fell. The diamond is the latest session.",
         icon="trending", accent="accent")
     _render_where(analogs, horizon, label)
 
     render_section_header(
-        "Analog Skill",
-        "Has the matcher itself anticipated the Nifty, horizon by horizon? That is not measured yet — so the base "
-        "rates above describe what followed, they do not forecast what follows.",
+        "Has the Matching Worked?",
+        "Whether past matches would have told the Nifty's next move had they been used at the time.",
         icon="bar-chart", accent="cyan")
-    render_empty_state("Not yet graded",
-                       "The matcher's own walk-forward skill has not been measured (L-10 in the Ledger on the System page); read the base "
-                       "rate as description.", eyebrow="Precedent")
+    render_empty_state("Not measured",
+                       "No test of the matching has been run, so the figures above say what followed, not what will follow.",
+                       eyebrow="Precedent")
 
     shown = analogs[:MAX_ANALOG_CARDS]
     render_section_header(
-        "Top Analog Periods",
-        f"The {plural(len(shown), 'distinct episode')} behind the base rate above, closest first — the read as it "
-        f"stood then, and what the {label} did next. Numbers match the chart.",
+        "The Closest Matches",
+        f"The {len(shown)} match{'' if len(shown) == 1 else 'es'} behind the figures above, closest first: the read as it "
+        f"stood then, and what the {label} did next. The numbers are those on the chart.",
         icon="layers")
     cols = st.columns(2, gap="small")
     for i, a in enumerate(shown):

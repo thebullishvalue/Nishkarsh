@@ -75,7 +75,7 @@ def ic_card(edge, what: str, h: int, tooltip: str = "") -> dict:
     """The "Walk-Forward IC" KPI card for one graded series (its edge contract)."""
     ic = num(_d(edge).get("ic"))
     return {"label": "Walk-Forward IC", "value": signed(ic, "+.3f") if ic is not None else "—",
-            "subtext": f"{what}, non-overlapping {h}d" if ic is not None else "not yet graded",
+            "subtext": f"{what} · {h}-session windows" if ic is not None else "not yet graded",
             "color_class": ic_tone(ic), "tooltip": tooltip}
 
 

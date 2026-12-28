@@ -24,12 +24,15 @@ import pandas as pd
 from core.config import NIRNAY_POLARITY, NIRNAY_SIGN
 from convergence.verdict import _Z_LEAN
 
-__all__ = ["PILLAR_NO_LEAN", "ZONE_WORDS", "breadth_view", "stock_snapshot", "cut_bands", "avg_oscillator_view",
+__all__ = ["PILLAR_NO_LEAN", "NET_NO_LEAN", "ZONE_WORDS", "breadth_view", "stock_snapshot", "cut_bands", "avg_oscillator_view",
            "lean_phrase", "zone_side"]
 
 #: |pillar z| inside which a pillar reads "no lean" — the same display band the read verdict's
 #: gate rows use (``convergence.verdict``), so a chart's shaded band and the Overview's words agree.
 PILLAR_NO_LEAN = float(_Z_LEAN)
+
+#: |net breadth| in points inside which the stocks take no side: the word and the colour of every page.
+NET_NO_LEAN = 10.0
 
 _TREND = NIRNAY_POLARITY == "trend"
 #: (bullish-side zone, bearish-side zone) under the configured polarity.

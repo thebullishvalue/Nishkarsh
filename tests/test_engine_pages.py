@@ -112,11 +112,11 @@ def test_quality_cards_and_tables_never_print_nan_or_trade_words():
                         "chunks_skipped_starved": 0, "chunks_fallback": 0},
             "model_stats": {"r2_vs_rw": -0.04, "avg_model_spread": 0.0035}}
     items = quality_items(good, 0.0028, True, 10)
-    assert [i["label"] for i in items] == ["Walk-Forward Windows", "Out-of-Sample Rows", "Skill vs No Change",
-                                           "Ensemble Spread", "Purge"]
-    assert [i["value"] for i in items] == ["494", "2,469", "−0.040", "28 bps", "10 rows"]
+    assert [i["label"] for i in items] == ["Fits So Far", "Out-of-Sample Forecasts", "Skill Over No Change",
+                                           "Spread Between Models", "Gap Before Forecast"]
+    assert [i["value"] for i in items] == ["494", "2,469", "−0.040", "0.28 pts", "10 sessions"]
     assert items[2]["color_class"] == "warning" and items[4]["color_class"] == "success"
-    assert quality_items(good, 0.11, False, 10)[2]["label"] == "Skill vs Random Walk"
+    assert quality_items(good, 0.11, False, 10)[2]["label"] == "Skill Over Random Walk"
     rnd = random.Random(3)
     poison = (None, NAN, float("inf"), "x", {}, [], True)
     for _ in range(300):
@@ -132,13 +132,13 @@ def test_quality_cards_and_tables_never_print_nan_or_trade_words():
                 assert not _BAD.search(str(t)), t
                 assert not BUY_SELL_RE.search(str(t)), t
     st_ = stage_table([{"stage": "forecast", "ic": 0.02, "n": 234}, {"stage": "C", "ic": NAN, "n": None}, "x"])
-    assert list(st_["Stage"]) == ["Aarambh forecast", "Conclusion C"] and st_["IC"].isna().iloc[1]
+    assert list(st_["Stage"]) == ["Aarambh forecast", "Aarambh's lean"] and st_["IC"].isna().iloc[1]
     assert stage_table(None).empty
     bt = backtest_table({"reference_bps": 5.0, "by_cost": {"10.0": {"net_sharpe": 0.1, "ann_return": 0.01},
                                                             "0.0": {"net_sharpe": 0.2}, "x": {}},
                          "nonoverlap_reference": {"net_sharpe": 0.0, "n": 234}})
     assert list(bt["Cost"]) == ["0 bps", "10 bps", "5 bps · separate periods"]
-    assert bt.loc[1, "Return / yr %"] == 1.0 and backtest_table(None).empty
+    assert bt.loc[1, "Return a year %"] == 1.0 and backtest_table(None).empty
     for t in " ".join(bt.columns) + " ".join(st_.columns):
         assert not BUY_SELL_RE.search(t)
 
@@ -149,7 +149,7 @@ def test_drill_table_is_newest_first_and_flags_read_as_words():
     df["Buy_Signal"] = [False, True, False]
     t = drill_table(df)
     assert list(t.index) == list(IDX[:3][::-1]) and t.index.name == "Date"
-    assert list(t["Change_Point"]) == ["no", "yes", "no"] and "Buy_Signal" not in t.columns
+    assert list(t["Change point"]) == ["no", "yes", "no"] and "Buy_Signal" not in t.columns
     assert drill_table(None).empty
 
 

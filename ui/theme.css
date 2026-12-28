@@ -1176,7 +1176,8 @@
 .analog-fwd-tile.neg .analog-fwd-value { color: var(--short); }
 .analog-fwd-tile.flat .analog-fwd-value { color: var(--ink-tertiary); }
 /* Three to a row on a phone: "+10.8%" is wider than a sixth of the card. */
-@media (max-width: 640px) { .analog-fwd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
+@media (max-width: 640px) { .analog-fwd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    .analog-fwd-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }  /* four tiles: two and two, not three and one */
 .analog-card-foot {
     display: flex; justify-content: space-between; align-items: center;
     gap: var(--s3); margin-top: var(--s3);

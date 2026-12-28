@@ -108,11 +108,10 @@ def test_base_rate_cards_neutral_unless_significant():
                5: {"median": NAN, "positive_pct": None, "n": 0, "unconditional_positive_pct": None,
                    "binomial_p": NAN}}
     items = base_rate_items(summary)
-    assert [i["label"] for i in items] == ["+3D Median Return", "+5D Median Return", "+10D Median Return",
-                                           "+20D Median Return"]
-    tones = {i["label"][:4]: i["color_class"] for i in items}
-    assert tones["+3D "] == "neutral" and tones["+5D "] == "neutral"
-    assert tones["+10D"] == "success" and tones["+20D"] == "danger"
+    assert [i["label"] for i in items] == ["After 3 Sessions", "After 5 Sessions", "After 10 Sessions", "After 20 Sessions"]
+    tones = {i["label"].split()[1]: i["color_class"] for i in items}
+    assert tones["3"] == "neutral" and tones["5"] == "neutral"
+    assert tones["10"] == "success" and tones["20"] == "danger"
     assert items[0]["value"] == "+0.8%" and items[0]["subtext"] == "7 of 10 rose · usually 57% · p 0.53"
     for i in items:
         assert not _BAD.search(i["value"] + i["subtext"]), i
@@ -125,7 +124,7 @@ def test_analog_card_anatomy_and_escaping():
          "fwd": {3: -0.66, 5: 0.0, "10": 1.81, 20: None}}
     html = analog_card_html(1, a, (3, 5, 10, 20), "Nifty <50>")
     assert "\n\n" not in html and 'class="analog-card tier-caution"' in html
-    assert "Analog 1 · Historical Match" in html and "Nifty &lt;50&gt;" in html and "<50>" not in html
+    assert "Match 1" in html and "Nifty &lt;50&gt;" in html and "<50>" not in html
     assert "Bearish" in html and "chip-outline" in html                 # a moderate lean → outline chip
     assert "89.6%" in html and "−46" in html and "+1.8%" in html and 'analog-fwd-tile flat' in html
     text = _text(html)
@@ -148,7 +147,7 @@ def test_data_layer_cards_hide_links_and_name_synthetic():
     by = {i["label"]: i for i in items}
     assert by["Your sheet"]["value"] == "STALE" and by["Your sheet"]["color_class"] == "warning"
     assert all("docs.google" not in (i["subtext"] + i.get("tooltip", "")) for i in items)
-    assert by["Constituents"]["value"] == "SYNTHETIC" and "seeded world" in by["Constituents"]["subtext"]
+    assert by["Constituents"]["value"] == "SYNTHETIC" and "simulated, not the market" in by["Constituents"]["subtext"]
     assert by["Stock prices"]["value"] == "CACHED" and "2 series missing" in by["Stock prices"]["subtext"]
     assert by["Index"]["value"] == "—" and by["Market macro"]["value"] == "—"
     for i in items:

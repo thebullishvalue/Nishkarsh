@@ -25,10 +25,10 @@ Every page leads with its answer and its own walk-forward grade, then the eviden
 | Page | What it answers | What is on it |
 |---|---|---|
 | **Overview** (default) | *What does Nishkarsh read, and how far can I trust it?* | Six numbers (the read, the Nishkarsh Oscillator, its walk-forward edge, Nirnay's net breadth, the top-down pillar, engine agreement) and the **Inference Chain**: the read, its trust chip, the one-sentence why, the limiting factor named, then each pillar, the edge and the precedent as a row. |
-| **Convergence** | *Do the two systems agree?* | The read and its pillars over time, what drives today's read, the agreement anatomy, the agreement-lift test, the agreement pillar's edge, divergences. |
+| **Convergence** | *Do the two systems agree?* | The read and its pillars over time, what drives the read, the agreement anatomy, the agreement-lift test, the agreement pillar's edge, divergences. |
 | **Aarambh** | *What does the top-down forecast say?* | The top-down pillar and its four inputs against the Nifty, model quality, its walk-forward edge, accuracy stage by stage and the cost-aware backtest. |
 | **Nirnay** | *What are the fifty stocks doing?* | Net breadth, overbought / oversold shares over time, its edge, which stocks carry the breadth, regime, the average oscillator against its adaptive cuts, any stock's own history. |
-| **Precedent** | *What followed reads like today's?* | Median Nifty moves 3/5/10/20 sessions after the closest past states (coloured only when p < 0.05), where they happened on the Nifty, the analog matcher's skill (not yet graded), and each match as a card. |
+| **Precedent** | *What followed reads like this one?* | Median Nifty moves 3/5/10/20 sessions after the closest past states (coloured only when p < 0.05), where they happened on the Nifty, the analog matcher's skill (not yet graded), and each match as a card. |
 | **System** | *How good is each part, and what is the run made of?* | Every engine's walk-forward edge side by side, the Edge Ledger for this run, model facts, data-layer health per source, method and limits. |
 | **Data** | *What are the numbers?* | The record: every published series joined on date, searchable, windowed, CSV export at full precision. |
 

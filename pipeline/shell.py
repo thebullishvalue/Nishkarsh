@@ -137,11 +137,11 @@ def freshness_notice(freshness: dict | None) -> dict | None:
     b = int(f["behind"])
     if f.get("label") == "STALE":
         return {"kind": "warning", "title": _FRESH_TITLES[0],
-                "body": f"Newest data is {ds} — {b} trading days behind. Every reading reflects {ds}, "
-                        "not today. Use Refresh data in the rail once the source updates."}
+                "body": f"The newest data is of {ds}, {b} sessions behind. Every reading reflects {ds}, "
+                        "not today. Use Refresh data in the rail once the source has newer data."}
     return {"kind": "info", "title": _FRESH_TITLES[1],
-            "body": f"Readings are as of {ds} ({b} trading day{'s' if b > 1 else ''} behind — "
-                    "the newest session may not be published yet)."}
+            "body": f"Readings are as of {ds} ({b} session{'s' if b > 1 else ''} behind; "
+                    "the newest one may not be published yet)."}
 
 
 def refresh_freshness(freshness: dict, notices: list, today=None) -> tuple[dict, list]:
@@ -156,6 +156,31 @@ def refresh_freshness(freshness: dict, notices: list, today=None) -> tuple[dict,
     return new, ([row] if row else []) + rest
 
 
+#: What a source that did not answer fresh was served from: (title word, sentence).
+_SOURCE_STATE = {"stale": ("an older copy", "The source did not answer, so the last copy that was saved is used."),
+                 "fallback": ("the reserve source", "The first source did not answer, so the reserve one is used."),
+                 "empty": ("no data", "No source answered.")}
+
+
+def _plain(w: str) -> str:
+    """One run warning as the page says it: the log keeps the program's own words."""
+    m = re.match(r"^(\w+): provenance (\w+)(?: \(as of ([^)]+)\))?", w)
+    if m and m.group(1) in SOURCE_NAMES and m.group(2).lower() in _SOURCE_STATE:
+        out = _SOURCE_STATE[m.group(2).lower()][1]
+        if m.group(3):
+            day = pd.to_datetime(m.group(3), errors="coerce")
+            out += f" It runs to {day:%d %b %Y}." if not pd.isna(day) else ""
+        return out + " The System page has the details, under Data Sources."
+    m = re.match(r"^(\w+): (\d+) missing \((.*)\)", w)
+    if m and m.group(1) in SOURCE_NAMES:
+        one = m.group(2) == "1"
+        return f"{m.group(2)} series {'was' if one else 'were'} not received: {m.group(3)}."
+    m = re.match(r"^(.+?) failed: ", w)
+    if m:
+        return f"{m.group(1)} could not be worked out on this run. The error is in the app's log; the rest of the read stands."
+    return w
+
+
 def _note_title(w: str) -> tuple[str, str]:
     """(kind, title) for one run warning."""
     m = re.match(r"^(\w+): (provenance (\w+)|(\d+) missing)", w)
@@ -163,15 +188,15 @@ def _note_title(w: str) -> tuple[str, str]:
         name = SOURCE_NAMES[m.group(1)]
         if m.group(3):
             word = m.group(3).lower()
-            return ("warning" if word in ("stale", "empty", "fallback") else "info"), f"{name} {word}"
+            return ("warning" if word in _SOURCE_STATE else "info"), f"{name}: {_SOURCE_STATE.get(word, (word,))[0]}"
         return "warning", f"{name} incomplete"
     lw = w.lower()
     if lw.startswith("date column"):
         return "info", "Sheet dates"
-    if lw.startswith("predictor ") and "truncates" in lw:
-        return "info", "History bounded"
+    if lw.startswith("predictor ") and "shortens" in lw:
+        return "info", "Shorter history"
     if lw.startswith("predictors"):
-        return "info", "Predictors"
+        return "info", "Series left out"
     if lw.startswith("stale sheet"):
         return "warning", "Sheet is stale"
     if lw.startswith("future rows") or lw.startswith("unfinished rows"):
@@ -181,11 +206,11 @@ def _note_title(w: str) -> tuple[str, str]:
     if lw.startswith("nirnay"):
         return "warning", "Nirnay coverage"
     if lw.startswith("label timestamp"):
-        return "warning", "Return label misaligned"
+        return "warning", "Index dates do not line up"
     if "unavailable" in lw:
-        return "info", "Return label"
+        return "info", "Index from your sheet"
     if "failed" in lw:
-        return "warning", "Step failed"
+        return "warning", "Part of the run is missing"
     return "info", "Data note"
 
 
@@ -195,18 +220,17 @@ def build_notices(*, warnings, synthetic: bool, forward_mode: bool, nko: dict | 
     out: list[dict] = []
     if synthetic:
         out.append({"kind": "warning", "title": "Synthetic demo data",
-                    "body": "Not the market — a seeded, simulated world; no reading here is about the real "
-                            "Nifty."})
+                    "body": "Not the market: a simulated one. No reading here is about the real Nifty."})
     if not forward_mode:
         out.append({"kind": "info", "title": "Valuation context",
-                    "body": "Aarambh runs in levels mode — valuation context, falsified as a forecaster; "
+                    "body": "Aarambh reads the level of the valuation, which was tested as a forecaster and failed; "
                             "the read is not a forecast."})
     k = nko if isinstance(nko, dict) else {}
     if k.get("value") is not None and k.get("two_system") is not True:
         d = k.get("as_of")
         ds = pd.Timestamp(d).strftime("%d %b %Y") if d else "this date"
         out.append({"kind": "warning", "title": "Top-down only",
-                    "body": f"Top-down only — Nirnay has no stock data for {ds}. The read is Aarambh's alone, "
+                    "body": f"Nirnay has no stock data for {ds}. The read is Aarambh's alone, "
                             "and such dates are left out of its measurement."})
     fresh = freshness_notice(freshness)
     if fresh:
@@ -218,5 +242,5 @@ def build_notices(*, warnings, synthetic: bool, forward_mode: bool, nko: dict | 
         if not w or w.upper().startswith("SYNTHETIC") or w.lower().startswith("stale sheet"):
             continue
         kind, title = _note_title(w)
-        out.append({"kind": kind, "title": title, "body": redact(w)})
+        out.append({"kind": kind, "title": title, "body": redact(_plain(w))})
     return out
