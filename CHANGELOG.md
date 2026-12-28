@@ -13,6 +13,13 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.10.2] — 2026-12-28
+### Fixed
+- **The note behind the small ? on a card is whole.** On a phone the left card's note could run off the page. A note
+  is now a little wider than its card, wherever the card stands.
+
+---
+
 ## [2.10.1] — 2026-12-28
 ### Fixed
 - **The log keeps to those who use the app.** Streamlit runs the app by itself every few minutes to see that it works, and
