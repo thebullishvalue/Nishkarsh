@@ -13,6 +13,14 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.12.2] — 2026-12-29
+### Changed
+- **The band at the top shows more than one thing.** Beside the price it now gives the read and its score.
+  On a phone they stand on two short lines; a warning about the data takes the second.
+### Fixed
+- **The footer stays in one place.** It stood wherever the page ended, so on a short page it was part way up the screen. It now
+  rests at the bottom of the screen there, and at the end of a longer page.
+
 ## [2.12.1] — 2026-12-29
 ### Changed
 - **The band at the top** is the family's: a long instrument name shortens before anything else does.

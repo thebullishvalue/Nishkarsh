@@ -558,7 +558,7 @@ def _top_bar(ctx: dict, *, windowed: bool = False) -> None:
         meta.insert(1, ("Window", tf if tf in (*TIMEFRAME_TRADING_DAYS, "ALL") else "6M"))
     render_top_bar(target=INSTRUMENT, price=num(q.get("last")), change_pct=num(q.get("chg_pct")),
                    status_label=_str(f.get("label")), status_tone=_str(f.get("tone"), "neutral"),
-                   meta_items=meta)
+                   meta_items=meta, band={"Read": ""})
     render_notice_rail(ctx["notices"])
 
 
