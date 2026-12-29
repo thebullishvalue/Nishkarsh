@@ -13,6 +13,12 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.12.0] — 2026-12-29
+### Added
+- **The band at the top says where you are.** With the sidebar folded it was empty. It names the page, and once the summary
+  bar has scrolled away it shows the index, its move and the state of the data, with a button back to the top. On a phone
+  it keeps to the name and the price; when the data is behind, that takes the price's place.
+
 ## [2.11.1] — 2026-12-29
 ### Fixed
 - **The name at the top of the sidebar has one shape in every app of the family:** the name, then one line under it. That

@@ -244,3 +244,15 @@ def test_the_name_over_the_rail_is_two_lines_that_never_break():
     assert len(re.findall(r'\[data-testid="stSidebar"\] \.nav-brand \.tagline \{', sheets)) == 1  # one rule
     made = (ROOT / "ui" / "components.py").read_text(encoding="utf-8")
     assert '<span class="what"> · {' in made                  # what the narrow rail leaves out, its dot with it
+
+
+def test_the_band_over_the_page_copies_the_page():
+    """With the menu folded the band names the page; scrolled, it shows the head bar's own figure and status."""
+    js = theme._BAND_JS
+    assert '"' not in js and "\\" not in js           # it is written inside a double-quoted string
+    src = Path(theme.__file__).read_text(encoding="utf-8")
+    assert "_TOUCH_GUARD_JS + _BAND_JS" in src
+    bar = (ROOT / "ui" / "components.py").read_text(encoding="utf-8")
+    for part in ("command-bar", "cb-quote", "cb-status", "cb-instrument"):       # what it looks for is what the page draws
+        assert part in js and part in bar, part
+    assert "\n.page-band { display: none; }" in CSS and "@media screen {\n    .page-band.on {" in CSS      # never on paper
