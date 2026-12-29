@@ -13,6 +13,13 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.11.1] — 2026-12-29
+### Fixed
+- **The name at the top of the sidebar has one shape in every app of the family:** the name, then one line under it. That
+  line was in wide capitals, broke in two on most sidebars, and came within 5px of the « button. It now gives the
+  name in its own script and what the app is; on a tablet's narrow sidebar, the script alone.
+- **The « is in the middle of its button.**
+
 ## [2.11.0] — 2026-12-28
 ### Changed
 - **Every line on the pages was checked against the code, and now says what the code does.** Terms a reader had to know (HAC t, κ, non-overlapping, purge, analog, +10D, provenance) are in plain words, with one name for one thing on every page.
