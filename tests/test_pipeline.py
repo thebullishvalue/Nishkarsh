@@ -185,8 +185,8 @@ def test_streamlit_app_renders_every_page():
             assert not at.exception, (title, [e.message for e in at.exception])
             md = " ".join(m.value for m in at.markdown)
             assert "could not be drawn" not in md, title
-            assert "command-bar" in md and "ticker" in md and "notice-rail" in md, title
-            assert md.index("ticker") < md.index("command-bar") < md.index("notice-rail"), title
+            assert all(f'class="{c}' in md for c in ("command-bar", "ticker", "notice-rail")), title   # drawn, not only styled
+            assert md.index('class="ticker') < md.index('class="command-bar') < md.index('class="notice-rail'), title
             assert firsts[url] in html_unescape(md), title
             assert ('<span class="k">Window</span>' in md) is windowed, title
             text = re.sub(r"<style.*?</style>|<[^>]+>", " ", md, flags=re.S)
@@ -202,7 +202,7 @@ def test_streamlit_app_renders_every_page():
         at._page_hash = ""
         at.run()
         overview_md = " ".join(m.value for m in at.markdown)
-        assert "hero-card" in overview_md and "Limited by" in overview_md
+        assert 'class="hero-card' in overview_md and "Limited by" in overview_md
         for label in ("Read", "Nishkarsh Oscillator", "Walk-Forward Edge", "Nirnay Net Breadth", "Top-Down Pillar",
                       "Engine Agreement"):
             assert f">{label}<" in overview_md, label

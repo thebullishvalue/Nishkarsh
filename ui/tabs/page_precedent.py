@@ -235,7 +235,7 @@ def analog_card_html(rank: int, a: dict, holds: tuple[int, ...], label: str) -> 
         f'<div class="analog-stat-row">{"".join(stats)}</div>\n'
         f'<div class="analog-fwd-block">\n'
         f'<div class="analog-fwd-block-label">{esc(label)} Over the Next</div>\n'
-        f'<div class="analog-fwd-grid" style="grid-template-columns:repeat({max(1, len(holds))},1fr);">{tiles}</div>\n'
+        f'<div class="analog-fwd-grid of{len(holds)}" style="grid-template-columns:repeat({max(1, len(holds))},1fr);">{tiles}</div>\n'
         f'</div>\n'
         f'</div>'
     )
