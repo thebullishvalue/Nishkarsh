@@ -3612,8 +3612,10 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
         font-family: var(--sans); color: var(--ink);
     }
     .page-band .pb-page { flex: 0 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .page-band .pb-now { flex: 0 0 auto; display: flex; align-items: center; gap: var(--s3); margin-left: auto; white-space: nowrap; visibility: hidden; opacity: 0; transition: opacity 140ms ease; }
-    .page-band .pb-sym { font-size: var(--fs-xs); color: var(--ink-secondary); }
+    .page-band .pb-now { flex: 0 1000 auto; min-width: 0; display: flex; align-items: center; gap: var(--s3); margin-left: auto; white-space: nowrap; visibility: hidden; opacity: 0; transition: opacity 140ms ease; }
+    .page-band .pb-sym { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-xs); color: var(--ink-secondary); }
+    .page-band .pb-now > :not(.pb-sym) { flex: none; }
+    .page-band .pb-date { font-size: var(--fs-xs); font-weight: 600; }
     .page-band .cb-quote { display: flex; align-items: baseline; gap: var(--s2); font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .page-band .px { font-size: var(--fs-sm); font-weight: 600; }
     .page-band .chg { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-tertiary); }
@@ -3632,7 +3634,8 @@ html, body, .stApp :is(button, a, label, input, summary, [role="button"], [role=
 /* On a phone the name, the figure and its move; a status only when it warns, and then in the figure's place. */
 @media (max-width: 640px) {
     .page-band.on { gap: var(--s3); padding-right: 0; }
-    .page-band .pb-sym, .page-band .chip:not(.chip-warning, .chip-danger), .page-band .pb-now:has(.chip-warning, .chip-danger) .cb-quote { display: none; }
+    .page-band .pb-now { flex: none; }
+    .page-band .pb-sym, .page-band .chip:not(.chip-warning, .chip-danger), .page-band .pb-now:has(.chip-warning, .chip-danger) :is(.cb-quote, .pb-date) { display: none; }
     .page-band .chip { font-family: var(--sans); letter-spacing: 0; text-transform: none; }
 }
 @media (max-width: 370px) { .page-band .chg { display: none; } }

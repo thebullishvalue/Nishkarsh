@@ -245,14 +245,15 @@ def test_the_name_over_the_rail_is_two_lines_that_never_break():
     made = (ROOT / "ui" / "components.py").read_text(encoding="utf-8")
     assert '<span class="what"> · {' in made                  # what the narrow rail leaves out, its dot with it
 
-
 def test_the_band_over_the_page_copies_the_page():
-    """With the menu folded the band names the page; scrolled, it shows the head bar's own figure and status."""
+    """With the menu folded the band names the page; scrolled, it shows the bar's own figure and status."""
+    from ui import theme
     js = theme._BAND_JS
     assert '"' not in js and "\\" not in js           # it is written inside a double-quoted string
-    src = Path(theme.__file__).read_text(encoding="utf-8")
-    assert "_TOUCH_GUARD_JS + _BAND_JS" in src
+    src = (ROOT / "ui" / "theme.py").read_text(encoding="utf-8")
+    assert "_GUARD_JS + _BAND_JS + '" in src
     bar = (ROOT / "ui" / "components.py").read_text(encoding="utf-8")
-    for part in ("command-bar", "cb-quote", "cb-status", "cb-instrument"):       # what it looks for is what the page draws
+    for part in ("command-bar", "cb-quote", "cb-status", "cb-instrument", "cb-meta"):  # it must be drawn
         assert part in js and part in bar, part
-    assert "\n.page-band { display: none; }" in CSS and "@media screen {\n    .page-band.on {" in CSS      # never on paper
+    assert "\n.page-band { display: none; }" in CSS and "@media screen {\n    .page-band.on {" in CSS  # never on paper
+    assert not re.search(r',\n/\*[^*]*\*/\n(?=[^\n]*\{)', CSS), "a rule was put inside another's selector"

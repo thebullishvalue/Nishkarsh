@@ -829,7 +829,7 @@ _TOUCH_GUARD_JS = (  # no double quotes: it is embedded in one below
 # ── The band over the page ───────────────────────────────────────────────────────
 # With the menu folded, its button has a band of its own, and the band was empty: scrolled down, nothing on the screen said which page
 # this was, at what price, or how fresh. The band names the page. Once the bar at the head of the page has gone under it, it shows that
-# bar's own figure and status, and a way back up. It copies what is drawn, so it cannot say anything the page does not.
+# bar's own figure (where it has none, its date) and status, and a way back up. It copies what is drawn, so it cannot say anything the page does not.
 _BAND_JS = (  # no double quotes or backslashes: it is embedded in one below
     "(function(){if(window.__pageBand)return;window.__pageBand=true;var D=document,B=null,due=0;"
     "function q(s,e){return (e||D).querySelector(s);}"
@@ -843,12 +843,14 @@ _BAND_JS = (  # no double quotes or backslashes: it is embedded in one below
     "function page(){var a=q('[data-testid=stSidebarNavLink][aria-current=page]'),s=a&&a.querySelectorAll('span,p'),i;"
     "for(i=s?s.length-1:-1;i>=0;i--)if(!s[i].closest('[data-testid=stIconMaterial]')&&s[i].textContent.trim())"
     "return s[i].textContent.trim();var m=q('.nav-brand .mark');return m&&q('[data-testid=stMain] .command-bar')?m.textContent.trim():'';}"
-    "function draw(){due=0;if(!B||!B.isConnected)make();var on=!!q('[data-testid=stExpandSidebarButton]'),"
+    "function draw(){due=0;if(!B||!B.isConnected)make();var on=!!q('[data-testid=stExpandSidebarButton]')&&!q('.st-key-head,.st-key-gate'),"
     "c=q('[data-testid=stMain] .command-bar'),h=q('[data-testid=stHeader]'),n=page(),t=q('.pb-page',B),w=q('.pb-now',B),x='',i,e;"
     "B.classList.toggle('on',on&&!!n);if(!on)return;if(t.textContent!==n)t.textContent=n;"
     "var past=!!c&&c.getBoundingClientRect().bottom<=h.getBoundingClientRect().bottom+1,m=q('[data-testid=stMain]');"
     "if(c){var P=['.cb-quote','.cb-status .chip'];for(i=0;i<2;i++){e=q(P[i],c);if(e)x+=e.outerHTML;}"
-    "e=q('.cb-instrument .sym',c);if(e&&q('.cb-quote',c))x='<span class=pb-sym>'+e.innerHTML+'</span>'+x;}"
+    "if(!q('.cb-quote',c)){var K=c.querySelectorAll('.cb-meta');for(i=0;i<K.length;i++)if(/^(as of|date|to)$/i.test(q('.k',K[i]).textContent)){"
+    "x='<span class=pb-date>'+q('.v',K[i]).innerHTML+'</span>'+x;break;}}"
+    "e=q('.cb-instrument .sym',c);if(e)x='<span class=pb-sym>'+e.innerHTML+'</span>'+x;}"
     "if(w.__x!==x){w.__x=x;w.innerHTML=x;}"
     "B.classList.toggle('past',past);B.classList.toggle('down',past||(!c&&!!m&&m.scrollTop>400));}"
     "function soon(){if(!due)due=setTimeout(draw,60);}"

@@ -13,6 +13,10 @@ Sections used: **Added · Changed · Deprecated · Removed · Fixed · Security 
 
 ---
 
+## [2.12.1] — 2026-12-29
+### Changed
+- **The band at the top** is the family's: a long instrument name shortens before anything else does.
+
 ## [2.12.0] — 2026-12-29
 ### Added
 - **The band at the top says where you are.** With the sidebar folded it was empty. It names the page, and once the summary
