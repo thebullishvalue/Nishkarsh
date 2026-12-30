@@ -145,10 +145,10 @@ def _load_sheet(url: str, force: bool):
 #: is never collected.
 _THEME_CHOICE = "theme_choice"
 
-#: The two appearances. Paper (light, for reading and print) LEADS, and the order is the
+#: The two appearances. Slate (dark, for working) LEADS, and the order is the
 #: default: ``theme_choice()`` falls back to APPEARANCES[0] for any unset or unrecognised
 #: value, so first-in-tuple IS first-run — one fact, so the toggle and the default agree.
-APPEARANCES = ("Paper", "Slate")
+APPEARANCES = ("Slate", "Paper")
 
 
 def theme_choice() -> str:
